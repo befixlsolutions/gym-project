@@ -1,0 +1,397 @@
+import "dotenv/config";
+import bcrypt from "bcryptjs";
+import cookieParser from "cookie-parser";
+import cors from "cors";
+import express from "express";
+import jwt from "jsonwebtoken";
+import { z } from "zod";
+import { buildPlan } from "../../shared/plan.js";
+import { exerciseBySlug, exercises } from "../../shared/exercises.js";
+import type { Profile, QuizAnswers, TrainingPlan } from "../../shared/types.js";
+import { catalogExercise } from "./catalog.js";
+import { getDb } from "./db.js";
+
+const secret = process.env.JWT_SECRET ?? "aaroh-dev-secret-change-me";
+const origin = process.env.CLIENT_ORIGIN ?? "http://localhost:5173";
+
+const quizSchema = z.object({
+  goal: z.enum(["fat_loss", "muscle", "strength", "general"]),
+  daysPerWeek: z.union([z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal(6)]),
+  sessionMinutes: z.union([z.literal(30), z.literal(45), z.literal(60)]),
+  equipment: z.enum(["full_gym", "dumbbells", "bodyweight"]),
+  experience: z.enum(["beginner", "intermediate"]),
+  limitations: z.array(z.enum(["knees", "shoulders", "lowerBack", "wrists"])).max(4),
+  sex: z.enum(["female", "male", "unspecified"]),
+  age: z.number().int().min(16).max(90),
+  heightCm: z.number().min(120).max(230),
+  weightKg: z.number().min(35).max(250),
+  locale: z.enum(["en", "hi"]),
+});
+
+const hits = new Map<string, number[]>();
+
+function limited(key: string): boolean {
+  const now = Date.now();
+  const recent = (hits.get(key) ?? []).filter((stamp) => now - stamp < 10 * 60 * 1000);
+  if (recent.length >= 12) return true;
+  recent.push(now);
+  hits.set(key, recent);
+  return false;
+}
+
+function sign(userId: string): string {
+  return jwt.sign({ sub: userId }, secret, { expiresIn: "7d" });
+}
+
+function setSession(res: express.Response, userId: string) {
+  res.cookie("aaroh_token", sign(userId), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  });
+}
+
+type Authed = express.Request & { userId: string };
+
+function requireUser(req: express.Request, res: express.Response, next: express.NextFunction) {
+  const token = req.cookies?.aaroh_token as string | undefined;
+  if (!token) {
+    res.status(401).json({ error: "unauthorized" });
+    return;
+  }
+  try {
+    const payload = jwt.verify(token, secret) as { sub: string };
+    (req as Authed).userId = payload.sub;
+    next();
+  } catch {
+    res.status(401).json({ error: "unauthorized" });
+  }
+}
+
+async function readProfile(userId: string): Promise<Profile | null> {
+  const db = await getDb();
+  const row = await db.collection("profiles").findOne({ userId });
+  if (!row) return null;
+  return { ...(row.quiz as QuizAnswers), updatedAt: row.updatedAt as string };
+}
+
+async function readPlan(userId: string): Promise<TrainingPlan | null> {
+  const db = await getDb();
+  const row = await db.collection("plans").findOne({ userId });
+  return row ? (row.plan as TrainingPlan) : null;
+}
+
+const app = express();
+
+app.use(cors({ origin, credentials: true }));
+app.use(express.json({ limit: "200kb" }));
+app.use(cookieParser());
+
+app.get("/api/health", (_req, res) => {
+  res.json({ ok: true });
+});
+
+app.get("/api/catalog", async (_req, res, next) => {
+  try {
+    const { loadCatalog } = await import("./catalog.js");
+    const exs = await loadCatalog();
+    res.json({ source: "AscendAPI ExerciseDB", exercises: exs });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get("/api/catalog/:id", async (req, res, next) => {
+  try {
+    const exercise = await catalogExercise(req.params.id);
+    if (!exercise) {
+      res.status(404).json({ error: "not_found" });
+      return;
+    }
+    res.json({ exercise, source: "AscendAPI ExerciseDB" });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/auth/register", async (req, res, next) => {
+  try {
+    if (limited(req.ip ?? "local")) {
+      res.status(429).json({ error: "rate_limited" });
+      return;
+    }
+    const parsed = z.object({
+      name: z.string().trim().min(2).max(40),
+      email: z.string().trim().email().max(120),
+      password: z.string().min(8).max(72),
+    }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "invalid_body" });
+      return;
+    }
+    const email = parsed.data.email.toLowerCase();
+    const db = await getDb();
+    const existing = await db.collection("users").findOne({ email });
+    if (existing) {
+      res.status(409).json({ error: "email_taken" });
+      return;
+    }
+    const id = crypto.randomUUID();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await db.collection("users").insertOne({
+      _id: id as any,
+      name: parsed.data.name,
+      email,
+      passwordHash: bcrypt.hashSync(parsed.data.password, 10),
+      createdAt: new Date().toISOString(),
+    });
+    setSession(res, id);
+    res.status(201).json({ user: { id, name: parsed.data.name, email } });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/auth/login", async (req, res, next) => {
+  try {
+    if (limited(`${req.ip ?? "local"}:login`)) {
+      res.status(429).json({ error: "rate_limited" });
+      return;
+    }
+    const parsed = z.object({
+      email: z.string().trim().email(),
+      password: z.string().min(1).max(72),
+    }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "bad_login" });
+      return;
+    }
+    const db = await getDb();
+    const row = await db.collection("users").findOne({ email: parsed.data.email.toLowerCase() }) as
+      | { _id: string; name: string; email: string; passwordHash: string }
+      | null;
+    if (!row || !bcrypt.compareSync(parsed.data.password, row.passwordHash)) {
+      res.status(401).json({ error: "bad_login" });
+      return;
+    }
+    setSession(res, row._id);
+    res.json({ user: { id: row._id, name: row.name, email: row.email } });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/auth/logout", (_req, res) => {
+  res.clearCookie("aaroh_token", { path: "/" });
+  res.json({ ok: true });
+});
+
+app.get("/api/auth/me", requireUser, async (req, res, next) => {
+  try {
+    const userId = (req as Authed).userId;
+    const db = await getDb();
+    const user = await db.collection("users").findOne({ _id: userId as any }) as
+      | { _id: string; name: string; email: string }
+      | null;
+    if (!user) {
+      res.status(401).json({ error: "unauthorized" });
+      return;
+    }
+    const [profile, plan] = await Promise.all([readProfile(userId), readPlan(userId)]);
+    res.json({ user: { id: user._id, name: user.name, email: user.email }, profile, plan });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.put("/api/profile", requireUser, async (req, res, next) => {
+  try {
+    const parsed = quizSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "invalid_body" });
+      return;
+    }
+    const userId = (req as Authed).userId;
+    const now = new Date().toISOString();
+    const plan = buildPlan(parsed.data);
+    const today = now.slice(0, 10);
+    const db = await getDb();
+    await Promise.all([
+      db.collection("profiles").updateOne(
+        { userId },
+        { $set: { quiz: parsed.data, updatedAt: now } },
+        { upsert: true },
+      ),
+      db.collection("plans").updateOne(
+        { userId },
+        { $set: { plan, createdAt: now } },
+        { upsert: true },
+      ),
+      db.collection("weightLogs").insertOne({
+        _id: crypto.randomUUID() as any,
+        userId,
+        weightKg: parsed.data.weightKg,
+        loggedOn: today,
+        createdAt: now,
+      }),
+    ]);
+    res.json({ profile: { ...parsed.data, updatedAt: now }, plan });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.patch("/api/profile/locale", requireUser, async (req, res, next) => {
+  try {
+    const parsed = z.object({ locale: z.enum(["en", "hi"]) }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "invalid_body" });
+      return;
+    }
+    const userId = (req as Authed).userId;
+    const profile = await readProfile(userId);
+    if (profile) {
+      const { updatedAt: _ignored, ...quiz } = { ...profile, locale: parsed.data.locale };
+      const db = await getDb();
+      await db.collection("profiles").updateOne(
+        { userId },
+        { $set: { quiz, updatedAt: new Date().toISOString() } },
+      );
+    }
+    res.json({ ok: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get("/api/exercises", (_req, res) => {
+  res.json({ exercises });
+});
+
+app.get("/api/exercises/:slug", (req, res) => {
+  const exercise = exerciseBySlug[req.params.slug];
+  if (!exercise) {
+    res.status(404).json({ error: "not_found" });
+    return;
+  }
+  res.json({ exercise });
+});
+
+const logSchema = z.object({
+  performedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  dayLabel: z.string().min(1).max(40),
+  entries: z.array(z.object({
+    slug: z.string(),
+    sets: z.array(z.object({
+      weightKg: z.number().min(0).max(500).nullable(),
+      reps: z.number().int().min(0).max(100),
+    })).min(1).max(8),
+  })).min(1).max(12),
+});
+
+app.post("/api/workouts", requireUser, async (req, res, next) => {
+  try {
+    const parsed = logSchema.safeParse(req.body);
+    if (!parsed.success || parsed.data.entries.some((entry) => !exerciseBySlug[entry.slug])) {
+      res.status(400).json({ error: "invalid_body" });
+      return;
+    }
+    const id = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
+    const db = await getDb();
+    await db.collection("workoutLogs").insertOne({
+      _id: id as any,
+      userId: (req as Authed).userId,
+      performedOn: parsed.data.performedOn,
+      dayLabel: parsed.data.dayLabel,
+      entries: parsed.data.entries,
+      createdAt,
+    });
+    res.status(201).json({ id, createdAt });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get("/api/workouts", requireUser, async (req, res, next) => {
+  try {
+    const db = await getDb();
+    const rows = await db.collection("workoutLogs")
+      .find({ userId: (req as Authed).userId })
+      .sort({ performedOn: -1, createdAt: -1 })
+      .limit(40)
+      .toArray() as unknown as { _id: string; performedOn: string; dayLabel: string; entries: unknown[]; createdAt: string }[];
+    res.json({
+      workouts: rows.map((row) => ({
+        id: row._id,
+        performedOn: row.performedOn,
+        dayLabel: row.dayLabel,
+        entries: row.entries,
+        createdAt: row.createdAt,
+      })),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.post("/api/weights", requireUser, async (req, res, next) => {
+  try {
+    const parsed = z.object({
+      weightKg: z.number().min(35).max(250),
+      loggedOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: "invalid_body" });
+      return;
+    }
+    const userId = (req as Authed).userId;
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    const db = await getDb();
+    await db.collection("weightLogs").insertOne({
+      _id: id as any,
+      userId,
+      weightKg: parsed.data.weightKg,
+      loggedOn: parsed.data.loggedOn,
+      createdAt: now,
+    });
+    const profile = await readProfile(userId);
+    if (profile) {
+      const { updatedAt: _ignored, ...quiz } = { ...profile, weightKg: parsed.data.weightKg };
+      const plan = buildPlan(quiz);
+      await Promise.all([
+        db.collection("profiles").updateOne({ userId }, { $set: { quiz, updatedAt: now } }),
+        db.collection("plans").updateOne({ userId }, { $set: { plan, createdAt: now } }),
+      ]);
+    }
+    res.status(201).json({ id });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get("/api/weights", requireUser, async (req, res, next) => {
+  try {
+    const db = await getDb();
+    const rows = await db.collection("weightLogs")
+      .find({ userId: (req as Authed).userId })
+      .sort({ loggedOn: 1, createdAt: 1 })
+      .limit(60)
+      .toArray() as unknown as { _id: string; weightKg: number; loggedOn: string }[];
+    res.json({
+      weights: rows.map((row) => ({ id: row._id, weightKg: row.weightKg, loggedOn: row.loggedOn })),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  console.error(error);
+  res.status(500).json({ error: "server" });
+});
+
+export default app;

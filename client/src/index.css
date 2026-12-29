@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", serif;
+  --font-sans: "Outfit", sans-serif;
+  --color-ink: #101410;
+  --color-moss: #17211c;
+  --color-panel: #222b25;
+  --color-line: #354239;
+  --color-paper: #f4efe6;
+  --color-mist: #b4bdb3;
+  --color-lime: #d6e56a;
+  --color-oxide: #e25b38;
+}
+
+html {
+  background: var(--color-moss);
+  color-scheme: light;
+}
+
+[data-theme="night"] {
+  color-scheme: dark;
+}
+
+/* Day is the default: cream page, dark type, forest and rust. Night and clay are alternates. */
+:root,
+[data-theme="day"] {
+  --color-moss: #f3eee4;
+  --color-paper: #f7f3ea;
+  --color-ink: #1c1915;
+  --color-panel: #fffdf8;
+  --color-line: #e4d9c8;
+  --color-mist: #6a6156;
+  --color-lime: #d6e56a;
+  --color-oxide: #c2410c;
+}
+
+[data-theme="night"] {
+  --color-ink: #101410;
+  --color-moss: #17211c;
+  --color-panel: #222b25;
+  --color-line: #354239;
+  --color-paper: #f4efe6;
+  --color-mist: #b4bdb3;
+  --color-lime: #d6e56a;
+  --color-oxide: #e25b38;
+}
+
+[data-theme="clay"] {
+  --color-moss: #3c241c;
+  --color-paper: #f8efe4;
+  --color-ink: #24140f;
+  --color-panel: #4e332b;
+  --color-line: #6d463c;
+  --color-mist: #e7cbb8;
+  --color-lime: #f0c36a;
+  --color-oxide: #e07a5f;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--color-moss);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
+
+[data-theme="night"] body,
+[data-theme="clay"] body {
+  color: var(--color-paper);
+}
+
+button, input, select {
+  font: inherit;
+}
+
+::selection {
+  background: #d6e56a;
+  color: #101410;
+}

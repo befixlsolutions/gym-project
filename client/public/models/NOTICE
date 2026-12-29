@@ -1,0 +1,4 @@
+MediaPipe Pose Landmarker (lite) is included for on-device pose landmarks.
+Copyright Google LLC. Licensed under the Apache License, Version 2.0.
+https://github.com/google-ai-edge/mediapipe
+The model file is not modified. Frames are processed in the browser and are not uploaded.

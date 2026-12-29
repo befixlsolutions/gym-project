@@ -1,0 +1,296 @@
+{
+  "brand": "Aaroh",
+  "login": "Log in",
+  "register": "Create account",
+  "logout": "Log out",
+  "save": "Save",
+  "next": "Next",
+  "back": "Back",
+  "loading": "Loading",
+  "language": "हिंदी",
+  "account": "Account",
+  "languageMenu": "Language",
+  "langEn": "English",
+  "langHi": "हिंदी",
+  "email": "Email",
+  "password": "Password",
+  "name": "Name",
+  "sets": "sets",
+  "reps": "reps",
+  "rest": "Rest",
+  "disclaimer": "Aaroh is training education, not medical care. BMI does not measure body fat. The camera check only reads joint angles from a side view and does not prevent injury. Stop any move that causes pain.",
+  "nav": {
+    "today": "Today",
+    "studio": "Studio",
+    "library": "Exercises",
+    "plan": "Plan",
+    "coach": "Coach",
+    "pricing": "Pricing",
+    "train": "Log",
+    "progress": "Progress"
+  },
+  "landing": {
+    "kicker": "Personal training, in the browser",
+    "title": "Train the muscle you mean to train.",
+    "lede": "Pick a muscle, watch the form, then follow a week built from your days, equipment, and the joints you need to protect.",
+    "start": "Build my week",
+    "browse": "Browse exercises",
+    "step1": "Quiz",
+    "step1Body": "Goal, days, equipment, and joints to avoid.",
+    "step2": "Numbers",
+    "step2Body": "BMI as a screen, plus a calorie and protein estimate.",
+    "step3": "Plan",
+    "step3Body": "Full body, upper/lower, or push-pull-legs. Sets and rest included.",
+    "step4": "Video",
+    "step4Body": "Every exercise opens a real form video for that movement.",
+    "libraryTitle": "Awesome exercises you should know",
+    "libraryBody": "Search by name, muscle, or equipment. Every card is an animated demo from the exercise API.",
+    "search": "Search exercises",
+    "results": "Showing results",
+    "all": "all",
+    "none": "No exercise matched that search.",
+    "loading": "Loading animated exercises…",
+    "failed": "The exercise animation API did not respond. Refresh in a moment.",
+    "credit": "Animated exercises by AscendAPI ExerciseDB. Non-commercial use."
+  },
+  "auth": {
+    "loginTitle": "Welcome back",
+    "registerTitle": "Start your plan",
+    "haveAccount": "Already training?",
+    "noAccount": "New here?",
+    "emailTaken": "That email already has an account.",
+    "badLogin": "Email or password is wrong.",
+    "invalid": "Check the name, email, and an 8-character password.",
+    "switchLogin": "Log in",
+    "switchRegister": "Create an account"
+  },
+  "quiz": {
+    "title": "Build the week",
+    "goal": "What are you training for?",
+    "schedule": "How many days can you honestly train?",
+    "minutes": "Session length",
+    "gear": "What can you use?",
+    "level": "Experience",
+    "limits": "Leave out moves that often bother these areas",
+    "limitsHint": "This is a filter, not a diagnosis. Pain still means stop.",
+    "none": "No limit selected",
+    "body": "Body stats for the BMI and calorie screen",
+    "age": "Age",
+    "height": "Height (cm)",
+    "weight": "Weight (kg)",
+    "preview": "Your screen",
+    "bmi": "BMI",
+    "calories": "Daily calories",
+    "protein": "Protein",
+    "youth": "Adult BMI labels are not used under 18. These numbers are only a rough screen.",
+    "save": "Save my plan",
+    "invalid": "Age 16–90, height in centimetres, weight in kilograms."
+  },
+  "goal": {
+    "fat_loss": "Lose fat",
+    "muscle": "Build muscle",
+    "strength": "Get stronger",
+    "general": "Feel better"
+  },
+  "goalBody": {
+    "fat_loss": "Higher reps, shorter rest, a calorie deficit.",
+    "muscle": "8–12 reps and a small calorie surplus.",
+    "strength": "Heavier compounds, longer rest.",
+    "general": "A balanced week you can repeat."
+  },
+  "equipment": {
+    "full_gym": "Full gym",
+    "dumbbells": "Dumbbells, a bench, and a band",
+    "bodyweight": "Bodyweight only"
+  },
+  "experience": {
+    "beginner": "Beginner",
+    "intermediate": "Intermediate"
+  },
+  "limit": {
+    "knees": "Knees",
+    "shoulders": "Shoulders",
+    "lowerBack": "Lower back",
+    "wrists": "Wrists"
+  },
+  "sex": {
+    "female": "Female",
+    "male": "Male",
+    "unspecified": "Prefer not to say"
+  },
+  "muscle": {
+    "chest": "Chest",
+    "back": "Back",
+    "shoulders": "Shoulders",
+    "biceps": "Biceps",
+    "triceps": "Triceps",
+    "quads": "Quads",
+    "hamstrings": "Hamstrings",
+    "glutes": "Glutes",
+    "calves": "Calves",
+    "core": "Core"
+  },
+  "gear": {
+    "barbell": "Barbell",
+    "dumbbell": "Dumbbell",
+    "bench": "Bench",
+    "band": "Band",
+    "pullup_bar": "Pull-up bar",
+    "bodyweight": "Bodyweight"
+  },
+  "level": {
+    "beginner": "Beginner",
+    "intermediate": "Intermediate"
+  },
+  "focus": {
+    "full": "Full body",
+    "upper": "Upper",
+    "lower": "Lower",
+    "push": "Push",
+    "pull": "Pull",
+    "legs": "Legs"
+  },
+  "split": {
+    "full_body": "Full body",
+    "upper_lower": "Upper / lower",
+    "ppl_mix": "Push, pull, legs, then upper and lower",
+    "ppl": "Push / pull / legs"
+  },
+  "weekday": {
+    "0": "Sunday",
+    "1": "Monday",
+    "2": "Tuesday",
+    "3": "Wednesday",
+    "4": "Thursday",
+    "5": "Friday",
+    "6": "Saturday"
+  },
+  "band": {
+    "underweight": "Underweight screen",
+    "healthy": "Healthy-weight screen",
+    "overweight": "Overweight screen",
+    "obesity": "Obesity screen",
+    "youth": "Youth — no adult label"
+  },
+  "dash": {
+    "hello": "Hello, {{name}}",
+    "emptyTitle": "Your week is still blank.",
+    "emptyBody": "The quiz takes a few minutes. It sets the split, the moves, and the calorie screen.",
+    "start": "Take the quiz",
+    "today": "Today",
+    "rest": "Rest day. The next session is on the plan.",
+    "open": "Open",
+    "retake": "Retake quiz",
+    "kcal": "kcal target",
+    "protein": "protein"
+  },
+  "studio": {
+    "lede": "Search the animated library. Open a card to see the movement, then go back to Today for your plan."
+  },
+  "library": {
+    "title": "Exercises by muscle",
+    "all": "All",
+    "count": "{{count}} exercises",
+    "pattern": "Pattern demo",
+    "exact": "Form video"
+  },
+  "exercise": {
+    "setup": "Setup",
+    "steps": "How to do it",
+    "cues": "Cues",
+    "mistakes": "Common mistakes",
+    "also": "Also hits",
+    "watch": "More videos of this exercise",
+    "missing": "This move has written coaching. Open YouTube for a matching demo.",
+    "patternNote": "The video shows the same movement family. Follow the written steps for this variation.",
+    "absent": "That exercise is not in the library.",
+    "floor": "The log includes a side-view camera check for this move. The video stays on the device. Written cues stay as the fallback.",
+    "floorOpen": "Open the log"
+  },
+  "plan": {
+    "title": "Your week",
+    "order": "Each day runs from the top. Open a move to see this page in the line, and the move that comes after it.",
+    "skipped": "Left out: {{items}}",
+    "empty": "Take the quiz to generate a week.",
+    "log": "Log this day"
+  },
+  "train": {
+    "title": "Log the session",
+    "weight": "kg",
+    "reps": "Reps",
+    "add": "Add a set",
+    "save": "Save session",
+    "saved": "Saved.",
+    "timer": "Rest timer",
+    "empty": "Build a plan before logging.",
+    "done": "Fill the reps, then save. The day shows up under Progress.",
+    "shape": "Shape check",
+    "shapeNote": "Tick each cue on the last rep. This written check stays even when the camera is off.",
+    "floor": {
+      "title": "Camera check",
+      "body": "Stand side-on, full body in frame, phone about hip height. The picture stays on this device and is not saved.",
+      "laptop": "A laptop webcam is a weak camera for this. Prop a phone at your side.",
+      "start": "Start camera",
+      "starting": "Opening the camera…",
+      "stop": "Stop camera",
+      "denied": "Camera permission was blocked. The written check below still works.",
+      "failed": "The pose model did not start. The written check below still works.",
+      "missing": "This browser has no camera. The written check below still works.",
+      "reps": "Reps",
+      "clean": "In range",
+      "cleanNote": "A rep counts when the joint folds and opens again. In range means that rep had no flagged shape fault.",
+      "apply": "Put {{count}} reps in the set",
+      "limit": "One camera cannot see knee cave, bar path, step length, or whether a joint hurts.",
+      "model": "On-device pose: MediaPipe Pose Landmarker, Apache-2.0",
+      "status": {
+        "ready": "In frame",
+        "no_pose": "Step into view. No person is in the frame yet.",
+        "out_of_frame": "Step back so the whole body stays inside the frame.",
+        "turn_side": "Turn sideways. A front view cannot judge this move.",
+        "too_far": "Step closer so your body fills the frame."
+      },
+      "phase": {
+        "squat": { "open": "Standing", "folding": "Going down", "bottom": "Bottom", "opening": "Coming up" },
+        "lunge": { "open": "Standing", "folding": "Stepping down", "bottom": "Bottom", "opening": "Coming up" },
+        "pushup": { "open": "Arms straight", "folding": "Lowering", "bottom": "Chest down", "opening": "Pressing up" }
+      },
+      "cue": {
+        "squat": {
+          "depth": "Knee has not reached about a right angle yet.",
+          "trunk": "Torso is folded forward."
+        },
+        "lunge": {
+          "depth": "Front knee has not folded enough yet.",
+          "trunk": "Trunk is leaning. Stay tall."
+        },
+        "pushup": {
+          "depth": "Elbows have not folded enough yet.",
+          "hip_sag": "Hips are below the shoulder-to-ankle line.",
+          "hip_pike": "Hips are piked above the line.",
+          "knees_down": "Knees are bent, so this is not counted as a full push-up."
+        }
+      },
+      "cueShort": {
+        "squat": { "depth": "Depth", "trunk": "Trunk" },
+        "lunge": { "depth": "Depth", "trunk": "Trunk" },
+        "pushup": { "depth": "Depth", "hip_sag": "Hips", "hip_pike": "Pike", "knees_down": "Knees" }
+      }
+    },
+    "error": "The session did not save. Check the numbers and try again.",
+    "seeProgress": "See it under Progress"
+  },
+  "progress": {
+    "title": "Progress",
+    "weight": "Log weight",
+    "chart": "Weight",
+    "sessions": "Sessions",
+    "none": "No sessions yet.",
+    "lead": "Each day of the week is a session. Log it, and the sets you saved appear on that day.",
+    "notLogged": "Not logged yet",
+    "loggedOn": "Logged {{date}}",
+    "open": "Log this session",
+    "emptySets": "Saved, but the reps are still 0",
+    "bmiNote": "BMI is weight divided by height squared. Muscle can raise it. It is a population screen, not your body-fat percentage.",
+    "calorieNote": "Calories are Mifflin–St Jeor times a training factor, then adjusted for your goal. They are a starting estimate."
+  }
+}
