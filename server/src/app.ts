@@ -3,19 +3,15 @@ import bcrypt from "bcryptjs";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
-import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { buildPlan } from "../../shared/plan.js";
 import { exerciseBySlug, exercises } from "../../shared/exercises.js";
 import type { Profile, QuizAnswers, TrainingPlan } from "../../shared/types.js";
+import { coachBrief } from "../../shared/coach.js";
+import { clearSession, limited, requireUser, setSession, type Authed } from "./auth.js";
+import { billing, hasCoach } from "./billing.js";
 import { getDb } from "./db.js";
 
-const DEV_SECRET = "aaroh-dev-secret-change-me";
-const secret = process.env.JWT_SECRET || DEV_SECRET;
-/* The fallback is public in this repository, so anyone could sign a login with it. */
-if (secret === DEV_SECRET && (process.env.NODE_ENV === "production" || process.env.VERCEL)) {
-  throw new Error("JWT_SECRET is not set. Add a long random value to the environment.");
-}
 const origin = process.env.CLIENT_ORIGIN ?? "http://localhost:5173";
 
 const quizSchema = z.object({
@@ -31,48 +27,6 @@ const quizSchema = z.object({
   weightKg: z.number().min(35).max(250),
   locale: z.enum(["en", "hi"]),
 });
-
-const hits = new Map<string, number[]>();
-
-function limited(key: string): boolean {
-  const now = Date.now();
-  const recent = (hits.get(key) ?? []).filter((stamp) => now - stamp < 10 * 60 * 1000);
-  if (recent.length >= 12) return true;
-  recent.push(now);
-  hits.set(key, recent);
-  return false;
-}
-
-function sign(userId: string): string {
-  return jwt.sign({ sub: userId }, secret, { expiresIn: "7d" });
-}
-
-function setSession(res: express.Response, userId: string) {
-  res.cookie("aaroh_token", sign(userId), {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 7 * 24 * 60 * 60 * 1000,
-  });
-}
-
-type Authed = express.Request & { userId: string };
-
-function requireUser(req: express.Request, res: express.Response, next: express.NextFunction) {
-  const token = req.cookies?.aaroh_token as string | undefined;
-  if (!token) {
-    res.status(401).json({ error: "unauthorized" });
-    return;
-  }
-  try {
-    const payload = jwt.verify(token, secret) as { sub: string };
-    (req as Authed).userId = payload.sub;
-    next();
-  } catch {
-    res.status(401).json({ error: "unauthorized" });
-  }
-}
 
 async function readProfile(userId: string): Promise<Profile | null> {
   const db = await getDb();
@@ -90,12 +44,20 @@ async function readPlan(userId: string): Promise<TrainingPlan | null> {
 const app = express();
 
 app.use(cors({ origin, credentials: true }));
-app.use(express.json({ limit: "200kb" }));
+app.use(express.json({
+  limit: "200kb",
+  /* Razorpay signs the exact bytes it sends, so keep them for the webhook. */
+  verify: (req, _res, bytes) => {
+    if (req.url?.startsWith("/api/billing/webhook")) (req as typeof req & { rawBody?: Buffer }).rawBody = bytes;
+  },
+}));
 app.use(cookieParser());
 
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true });
 });
+
+app.use("/api/billing", billing);
 
 app.post("/api/auth/register", async (req, res, next) => {
   try {
@@ -165,7 +127,7 @@ app.post("/api/auth/login", async (req, res, next) => {
 });
 
 app.post("/api/auth/logout", (_req, res) => {
-  res.clearCookie("aaroh_token", { path: "/" });
+  clearSession(res);
   res.json({ ok: true });
 });
 
@@ -242,6 +204,22 @@ app.patch("/api/profile/locale", requireUser, async (req, res, next) => {
       );
     }
     res.json({ ok: true });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get("/api/coach", requireUser, async (req, res, next) => {
+  try {
+    const userId = (req as Authed).userId;
+    const [profile, plan, access] = await Promise.all([readProfile(userId), readPlan(userId), hasCoach(userId)]);
+    if (!profile || !plan) {
+      res.status(404).json({ error: "no_plan" });
+      return;
+    }
+    const brief = coachBrief(plan, profile, req.query.locale === "hi" ? "hi" : "en");
+    /* The first day is free to read. The rest stays on the server until it is paid for. */
+    res.json(access ? { ...brief, locked: 0 } : { ...brief, days: brief.days.slice(0, 1), locked: brief.days.length - 1 });
   } catch (error) {
     next(error);
   }

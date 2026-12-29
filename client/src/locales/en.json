@@ -327,7 +327,9 @@
       "reps": "Reps",
       "clean": "In range",
       "cleanNote": "A rep counts when the joint folds and opens again. In range means that rep had no flagged shape fault.",
-      "apply": "Put {{count}} reps in the set",
+      "apply_zero": "No reps counted yet",
+      "apply_one": "Put {{count}} rep in the set",
+      "apply_other": "Put {{count}} reps in the set",
       "limit": "One camera cannot see knee cave, bar path, step length, or whether a joint hurts.",
       "model": "On-device pose: MediaPipe Pose Landmarker, Apache-2.0",
       "status": {
@@ -544,8 +546,14 @@
     "work": "Then",
     "close": "Finish with",
     "watch": "Watch for",
-    "cost": "What the coach costs",
-    "costNote": "The notes above are the Coach plan. Checkout is not open yet, so no card is charged."
+    "watchNone": "Nothing was left out on this day. If something hurts, stop the set.",
+    "watchSkipped": "Left out to protect a joint: {{moves}}. If something hurts, stop the set.",
+    "error": "The notes did not load.",
+    "retry": "Try again",
+    "lockedTitle_one": "{{count}} more day in Coach",
+    "lockedTitle_other": "{{count}} more days in Coach",
+    "lockedBody": "The first day is free to read. Coach opens the notes for the rest of your week.",
+    "cost": "What the coach costs"
   },
   "price": {
     "free": "Free",
@@ -553,7 +561,9 @@
     "seeCoach": "See coach notes",
     "openToday": "Open today",
     "start": "Start free",
-    "here": "You are reading it above"
+    "here": "You are reading it above",
+    "perMonth": "A month. Cancel any time.",
+    "soon": "A month, once checkout opens."
   },
   "done": {
     "title": "{{focus}} done",
@@ -617,5 +627,49 @@
     "saveFailed": "Your last change is not saved yet.",
     "retry": "Try again",
     "credit": "Protein per serving from the"
+  },
+  "billing": {
+    "subscribe": "Get Coach for ₹{{price}} a month",
+    "opening": "Opening checkout…",
+    "terms": "₹{{price}} is charged today and every month until you cancel. Cancel here any time and keep Coach until the end of the month you paid for.",
+    "pay": "Pay by UPI Autopay or card through Razorpay. Aaroh never sees your card or UPI PIN.",
+    "test": "Test mode: this checkout takes no real money.",
+    "off": "Checkout is not open yet, so all the notes are free to read and nobody is charged.",
+    "down": "Checkout is not available right now. Please try again later.",
+    "product": "Coach, monthly",
+    "title": {
+      "confirming": "Confirming your payment",
+      "active": "You have Coach",
+      "ending": "Coach is ending",
+      "retrying": "Last payment did not go through",
+      "paused": "Coach is paused",
+      "stopped": "Coach has stopped"
+    },
+    "body": {
+      "confirming": "Your bank is confirming the payment. With UPI this can take a day. Your notes are open in the meantime.",
+      "active": "Next payment of ₹{{price}} on {{date}}.",
+      "ending": "No more payments. Your notes stay open until {{date}}. You can subscribe again after that.",
+      "retrying": "Razorpay will try again over the next days. Check your balance or your UPI app. Your notes stay open for now.",
+      "paused": "You paused the payments in your UPI app. Resume them there to continue.",
+      "stopped": "Several payments failed, so they were stopped. Subscribe again to open your notes."
+    },
+    "cancel": "Cancel Coach",
+    "cancelAsk": "Stop the monthly payment?",
+    "cancelEnd": "You keep Coach until {{date}}. Nothing more is charged.",
+    "cancelNow": "No paid month is running, so Coach ends right away. Nothing more is charged.",
+    "cancelYes": "Yes, cancel",
+    "cancelNo": "Keep Coach",
+    "cancelling": "Cancelling…",
+    "error": {
+      "load": "Checkout did not load. Check your connection, or turn off your ad blocker, and try again.",
+      "billing_closed": "Checkout is not available right now. Please try again later.",
+      "billing_busy": "Your last request is still running. Wait a moment and try again.",
+      "billing_failed": "Razorpay did not answer in time. Reload this page to see where things stand, then try again.",
+      "already_subscribed": "You already have a subscription.",
+      "nothing_to_cancel": "There is no running payment to cancel.",
+      "rate_limited": "Too many tries. Wait ten minutes and try again.",
+      "bad_payment": "We could not confirm this payment yet. Reload this page in a minute before you pay again.",
+      "server": "Something went wrong. Reload this page before you try again."
+    }
   }
 }

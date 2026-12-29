@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "concurrently -n server,web -c blue,green \"npm run dev -w server\" \"npm run dev -w client\"",
     "check": "tsc --noEmit -p server/tsconfig.json && tsc --noEmit -p client/tsconfig.json",
-    "test": "tsx scripts/check-plan.ts && tsx scripts/check-form.ts && tsx scripts/check-motion.ts && tsx scripts/check-training.ts"
+    "test": "tsx scripts/check-plan.ts && tsx scripts/check-form.ts && tsx scripts/check-motion.ts && tsx scripts/check-training.ts && tsx scripts/check-billing.ts",
+    "test:billing": "tsx scripts/check-billing-api.mts",
+    "razorpay:plan": "tsx scripts/razorpay-plan.mts"
   },
   "devDependencies": {
     "concurrently": "^9.2.1",
