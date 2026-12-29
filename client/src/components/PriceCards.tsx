@@ -1,22 +1,25 @@
 import { Link } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import type { Locale } from "@shared/types";
 import { priceTiers, type TierId } from "../content/coach";
+import { btn } from "./ui";
 
-export function PriceCards({ locale, loggedIn }: { locale: Locale; loggedIn: boolean }) {
-  const hi = locale === "hi";
+/** here marks the tier the person is already reading, so its card does not link back to the same page. */
+export function PriceCards({ locale, loggedIn, show, here }: { locale: Locale; loggedIn: boolean; show: TierId[]; here?: TierId }) {
+  const { t } = useTranslation();
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
-      {priceTiers.map((tier) => {
-        const featured = tier.id === "coach";
+    <div className={`grid gap-3.5 ${show.length > 2 ? "lg:grid-cols-3" : "md:grid-cols-2"}`}>
+      {priceTiers.filter((tier) => show.includes(tier.id)).map((tier) => {
+        const dark = tier.id === "coach";
         return (
-          <article key={tier.id} className={`flex flex-col rounded-[28px] border p-6 ${featured ? "border-oxide bg-panel" : "border-line bg-panel"}`}>
-            <p className="text-sm uppercase tracking-[0.16em] text-oxide">{tier.name[locale]}</p>
-            <p className="mt-3 font-display text-5xl">{tier.inr === 0 ? (hi ? "मुफ़्त" : "Free") : `₹${tier.inr.toLocaleString("en-IN")}`}</p>
-            <p className="mt-2 text-sm text-mist">{tier.period[locale]}</p>
-            <ul className="mt-5 flex-1 space-y-2 text-sm">
+          <article key={tier.id} className={`flex flex-col gap-4 rounded-[34px] p-7 ${dark ? "bg-[#0e1a30] text-white" : "bg-surface"}`}>
+            <h3 className="text-2xl font-bold">{tier.name[locale]}</h3>
+            <p className="figure-number text-7xl">{tier.inr === 0 ? t("price.free") : `₹${tier.inr.toLocaleString("en-IN")}`}</p>
+            <p className={dark ? "text-night-muted" : "text-muted"}>{tier.period[locale]}</p>
+            <ul className="flex-1 space-y-2">
               {tier.points[locale].map((point) => <li key={point}>{point}</li>)}
             </ul>
-            <TierAction id={tier.id} open={tier.open} hi={hi} loggedIn={loggedIn} />
+            <Action id={tier.id} open={tier.open} loggedIn={loggedIn} here={tier.id === here} />
           </article>
         );
       })}
@@ -24,13 +27,16 @@ export function PriceCards({ locale, loggedIn }: { locale: Locale; loggedIn: boo
   );
 }
 
-function TierAction({ id, open, hi, loggedIn }: { id: TierId; open: boolean; hi: boolean; loggedIn: boolean }) {
-  if (!open) {
-    return <p className="mt-6 text-sm text-mist">{hi ? "यह चरण अभी बिकता नहीं।" : "This phase is not for sale yet."}</p>;
+function Action({ id, open, loggedIn, here }: { id: TierId; open: boolean; loggedIn: boolean; here: boolean }) {
+  const { t } = useTranslation();
+  if (!open) return <p className="flex min-h-15 items-center font-bold">{t("price.closed")}</p>;
+  if (here) return <p className="flex min-h-15 items-center font-bold">{t("price.here")}</p>;
+  if (id === "coach") {
+    return (
+      <Link to={loggedIn ? "/coach" : "/register"} className="inline-flex min-h-15 items-center justify-center rounded-[20px] bg-white px-6 text-lg font-bold text-[#0e1a30]">
+        {t("price.seeCoach")}
+      </Link>
+    );
   }
-  const to = id === "coach" ? (loggedIn ? "/coach" : "/register") : (loggedIn ? "/app" : "/register");
-  const label = id === "coach"
-    ? (hi ? "कोच का हफ़्ता देखो" : "See the coach week")
-    : (loggedIn ? (hi ? "आज खोलो" : "Open today") : (hi ? "मुफ़्त शुरू करो" : "Start free"));
-  return <Link to={to} className="mt-6 inline-block rounded-full bg-lime px-4 py-2 text-sm font-medium text-ink">{label}</Link>;
+  return <Link to={loggedIn ? "/app" : "/register"} className={btn.work}>{t(loggedIn ? "price.openToday" : "price.start")}</Link>;
 }

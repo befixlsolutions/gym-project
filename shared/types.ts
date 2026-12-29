@@ -138,10 +138,21 @@ export type WorkoutLog = {
   dayLabel: string;
   entries: LoggedExercise[];
   createdAt: string;
+  durationSec?: number;
 };
 
 export type WeightLog = {
   id: string;
   weightKg: number;
   loggedOn: string;
+};
+
+/** One food eaten on one day. foodId is absent for foods the person typed in. */
+export type FoodEntry = {
+  key: string;
+  foodId?: string;
+  name: string;
+  qty: number;
+  proteinG: number;
+  kcal: number;
 };

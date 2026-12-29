@@ -8,10 +8,14 @@ import { z } from "zod";
 import { buildPlan } from "../../shared/plan.js";
 import { exerciseBySlug, exercises } from "../../shared/exercises.js";
 import type { Profile, QuizAnswers, TrainingPlan } from "../../shared/types.js";
-import { catalogExercise } from "./catalog.js";
 import { getDb } from "./db.js";
 
-const secret = process.env.JWT_SECRET ?? "aaroh-dev-secret-change-me";
+const DEV_SECRET = "aaroh-dev-secret-change-me";
+const secret = process.env.JWT_SECRET || DEV_SECRET;
+/* The fallback is public in this repository, so anyone could sign a login with it. */
+if (secret === DEV_SECRET && (process.env.NODE_ENV === "production" || process.env.VERCEL)) {
+  throw new Error("JWT_SECRET is not set. Add a long random value to the environment.");
+}
 const origin = process.env.CLIENT_ORIGIN ?? "http://localhost:5173";
 
 const quizSchema = z.object({
@@ -91,29 +95,6 @@ app.use(cookieParser());
 
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true });
-});
-
-app.get("/api/catalog", async (_req, res, next) => {
-  try {
-    const { loadCatalog } = await import("./catalog.js");
-    const exs = await loadCatalog();
-    res.json({ source: "AscendAPI ExerciseDB", exercises: exs });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.get("/api/catalog/:id", async (req, res, next) => {
-  try {
-    const exercise = await catalogExercise(req.params.id);
-    if (!exercise) {
-      res.status(404).json({ error: "not_found" });
-      return;
-    }
-    res.json({ exercise, source: "AscendAPI ExerciseDB" });
-  } catch (error) {
-    next(error);
-  }
 });
 
 app.post("/api/auth/register", async (req, res, next) => {
@@ -289,6 +270,7 @@ const logSchema = z.object({
       reps: z.number().int().min(0).max(100),
     })).min(1).max(8),
   })).min(1).max(12),
+  durationSec: z.number().int().min(0).max(6 * 60 * 60).optional(),
 });
 
 app.post("/api/workouts", requireUser, async (req, res, next) => {
@@ -308,6 +290,7 @@ app.post("/api/workouts", requireUser, async (req, res, next) => {
       dayLabel: parsed.data.dayLabel,
       entries: parsed.data.entries,
       createdAt,
+      ...(parsed.data.durationSec === undefined ? {} : { durationSec: parsed.data.durationSec }),
     });
     res.status(201).json({ id, createdAt });
   } catch (error) {
@@ -321,8 +304,8 @@ app.get("/api/workouts", requireUser, async (req, res, next) => {
     const rows = await db.collection("workoutLogs")
       .find({ userId: (req as Authed).userId })
       .sort({ performedOn: -1, createdAt: -1 })
-      .limit(40)
-      .toArray() as unknown as { _id: string; performedOn: string; dayLabel: string; entries: unknown[]; createdAt: string }[];
+      .limit(120)
+      .toArray() as unknown as { _id: string; performedOn: string; dayLabel: string; entries: unknown[]; createdAt: string; durationSec?: number }[];
     res.json({
       workouts: rows.map((row) => ({
         id: row._id,
@@ -330,6 +313,7 @@ app.get("/api/workouts", requireUser, async (req, res, next) => {
         dayLabel: row.dayLabel,
         entries: row.entries,
         createdAt: row.createdAt,
+        durationSec: row.durationSec,
       })),
     });
   } catch (error) {
@@ -378,12 +362,60 @@ app.get("/api/weights", requireUser, async (req, res, next) => {
     const db = await getDb();
     const rows = await db.collection("weightLogs")
       .find({ userId: (req as Authed).userId })
-      .sort({ loggedOn: 1, createdAt: 1 })
+      .sort({ loggedOn: -1, createdAt: -1 })
       .limit(60)
       .toArray() as unknown as { _id: string; weightKg: number; loggedOn: string }[];
+    /* Newest 60, handed back oldest first for the chart. */
     res.json({
-      weights: rows.map((row) => ({ id: row._id, weightKg: row.weightKg, loggedOn: row.loggedOn })),
+      weights: rows.reverse().map((row) => ({ id: row._id, weightKg: row.weightKg, loggedOn: row.loggedOn })),
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const foodDaySchema = z.object({
+  items: z.array(z.object({
+    key: z.string().min(1).max(60),
+    foodId: z.string().max(60).optional(),
+    name: z.string().trim().min(1).max(60),
+    qty: z.number().min(0.5).max(50),
+    proteinG: z.number().min(0).max(300),
+    kcal: z.number().min(0).max(5000),
+  })).max(60),
+});
+
+app.get("/api/food/:date", requireUser, async (req, res, next) => {
+  try {
+    const date = dateSchema.safeParse(req.params.date);
+    if (!date.success) {
+      res.status(400).json({ error: "invalid_body" });
+      return;
+    }
+    const db = await getDb();
+    const row = await db.collection("foodDays").findOne({ userId: (req as Authed).userId, eatenOn: date.data });
+    res.json({ items: row?.items ?? [] });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.put("/api/food/:date", requireUser, async (req, res, next) => {
+  try {
+    const date = dateSchema.safeParse(req.params.date);
+    const parsed = foodDaySchema.safeParse(req.body);
+    if (!date.success || !parsed.success) {
+      res.status(400).json({ error: "invalid_body" });
+      return;
+    }
+    const db = await getDb();
+    await db.collection("foodDays").updateOne(
+      { userId: (req as Authed).userId, eatenOn: date.data },
+      { $set: { items: parsed.data.items, updatedAt: new Date().toISOString() } },
+      { upsert: true },
+    );
+    res.json({ items: parsed.data.items });
   } catch (error) {
     next(error);
   }

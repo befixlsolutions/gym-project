@@ -1,26 +1,28 @@
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import type { ReactNode } from "react";
 import { useAuth } from "./auth";
 import { Shell } from "./components/Shell";
 import { AuthPage } from "./pages/AuthPage";
+import { CoachPage } from "./pages/CoachPage";
 import { Dashboard } from "./pages/Dashboard";
 import { ExercisePage } from "./pages/ExercisePage";
 import { ExplorePage } from "./pages/ExplorePage";
+import { FoodPage } from "./pages/FoodPage";
 import { Landing } from "./pages/Landing";
 import { Library } from "./pages/Library";
 import { PlanPage } from "./pages/PlanPage";
 import { ProgressPage } from "./pages/ProgressPage";
-import { CoachPage } from "./pages/CoachPage";
 import { Quiz } from "./pages/Quiz";
-import { StudioPage } from "./pages/StudioPage";
 import { TrainPage } from "./pages/TrainPage";
 
-function RequireAuth() {
+function Member({ children }: { children: ReactNode }) {
   const { session } = useAuth();
   const { t } = useTranslation();
-  if (session === undefined) return <p className="p-8 text-mist">{t("loading")}</p>;
-  if (session === null) return <Navigate to="/login" replace />;
-  return <Shell />;
+  const { pathname } = useLocation();
+  if (session === undefined) return <p className="p-8 text-muted">{t("loading")}</p>;
+  if (session === null) return <Navigate to="/login" replace state={{ from: pathname }} />;
+  return children;
 }
 
 export function App() {
@@ -29,18 +31,19 @@ export function App() {
       <Route path="/" element={<Landing />} />
       <Route path="/login" element={<AuthPage mode="login" />} />
       <Route path="/register" element={<AuthPage mode="register" />} />
-      <Route path="/explore/:id" element={<ExplorePage />} />
-      <Route path="/exercises" element={<Library />} />
-      <Route path="/exercises/:slug" element={<ExercisePage />} />
-      <Route element={<RequireAuth />}>
-        <Route path="/app" element={<Dashboard />} />
-        <Route path="/studio" element={<StudioPage />} />
-        <Route path="/quiz" element={<Quiz />} />
-        <Route path="/plan" element={<PlanPage />} />
-        <Route path="/coach" element={<CoachPage />} />
-        <Route path="/train" element={<TrainPage />} />
-        <Route path="/progress" element={<ProgressPage />} />
+      <Route path="/quiz" element={<Member><Quiz /></Member>} />
+      <Route path="/train" element={<Member><TrainPage /></Member>} />
+      <Route element={<Shell />}>
+        <Route path="/exercises" element={<Library />} />
+        <Route path="/exercises/:slug" element={<ExercisePage />} />
+        <Route path="/explore/:id" element={<ExplorePage />} />
+        <Route path="/app" element={<Member><Dashboard /></Member>} />
+        <Route path="/plan" element={<Member><PlanPage /></Member>} />
+        <Route path="/coach" element={<Member><CoachPage /></Member>} />
+        <Route path="/food" element={<Member><FoodPage /></Member>} />
+        <Route path="/progress" element={<Member><ProgressPage /></Member>} />
       </Route>
+      <Route path="/studio" element={<Navigate to="/exercises" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

@@ -1,178 +1,152 @@
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { motion } from "framer-motion";
+import { dayLabel, doneThisWeek, nextDayIndex, weekRun } from "@shared/climb";
 import { exerciseBySlug } from "@shared/exercises";
+import { suggest } from "@shared/progression";
+import { MUSCLES, recovery } from "@shared/recovery";
+import type { PlanDay, WorkoutLog } from "@shared/types";
 import { useAuth } from "../auth";
-import { photos } from "../content/studio";
-import { pick, useLocale, youtubeThumb } from "../lib";
-
-const stagger = {
-  hidden: {},
-  show: { transition: { staggerChildren: 0.07 } },
-};
-
-const fadeUp = {
-  hidden: { opacity: 0, y: 20, scale: 0.97 },
-  show: {
-    opacity: 1,
-    y: 0,
-    scale: 1,
-    transition: { type: "spring" as const, damping: 24, stiffness: 280 },
-  },
-};
-
-const slideIn = {
-  hidden: { opacity: 0, x: -16 },
-  show: {
-    opacity: 1,
-    x: 0,
-    transition: { type: "spring" as const, damping: 26, stiffness: 300 },
-  },
-};
+import { btn, Empty } from "../components/ui";
+import { number, pick, todayISO, useDose, useLocale } from "../lib";
+import { Motion } from "../motion/Motion";
+import { useWorkouts } from "../workouts";
 
 export function Dashboard() {
   const { t } = useTranslation();
   const locale = useLocale();
+  const dose = useDose();
   const { session } = useAuth();
+  const workouts = useWorkouts();
   if (!session) return null;
-  const { user, plan } = session;
+  const { user, plan, profile } = session;
+  const name = user.name.trim().split(/\s+/)[0];
 
-  if (!plan) {
-    return (
-      <motion.section
-        className="max-w-xl"
-        initial={{ opacity: 0, y: 24 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ type: "spring", damping: 26, stiffness: 260 }}
-      >
-        <h1 className="font-display text-5xl">{t("dash.hello", { name: user.name })}</h1>
-        <p className="mt-4 text-2xl">{t("dash.emptyTitle")}</p>
-        <p className="mt-2 text-mist">{t("dash.emptyBody")}</p>
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.18, type: "spring", damping: 22, stiffness: 260 }}
-        >
-          <Link to="/quiz" className="mt-6 inline-block rounded-full bg-lime px-5 py-3 font-medium text-ink">
-            {t("dash.start")}
-          </Link>
-        </motion.div>
-      </motion.section>
-    );
+  if (!plan || plan.days.length === 0) {
+    return <Empty title={t("dash.hello", { name })} body={t("dash.emptyBody")} action={<Link to="/quiz" className={btn.work}>{t("dash.start")}</Link>} />;
   }
+  /* The page names today's session, so it waits for the log instead of guessing and then changing. */
+  if (!workouts) return <p className="py-6 text-muted">{t("loading")}</p>;
 
   const weekday = new Date().getDay();
-  const today = plan.days.find((day) => day.weekday === weekday);
+  const done = doneThisWeek(workouts, todayISO());
+  const index = nextDayIndex(plan.days, done, weekday);
+  const day = plan.days[index];
+  const isToday = day.weekday === weekday && !done.has(dayLabel(day));
+  const trainedToday = plan.days.some((item) => item.weekday === weekday && done.has(dayLabel(item)));
+  const first = day.items[0];
+  const move = exerciseBySlug[first.slug];
+  const hint = suggest(first, workouts);
+
+  const title = isToday ? t("dash.dayFor", { focus: t(`focusDay.${day.focus}`), name }) : trainedToday ? t("dash.doneToday", { name }) : t("dash.restDay", { name });
+  const line = isToday
+    ? t("dash.todayLine", { day: t(`weekday.${day.weekday}`), count: day.items.length, minutes: profile?.sessionMinutes ?? 45 })
+    : t("dash.nextLine", { day: t(`weekday.${day.weekday}`), focus: t(`focusDay.${day.focus}`) });
 
   return (
-    <div>
-      <motion.div
-        className="relative overflow-hidden rounded-[28px]"
-        initial={{ opacity: 0, scale: 0.97 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ type: "spring", damping: 28, stiffness: 220 }}
-      >
-        <img src={photos.floor} alt="" className="h-48 w-full object-cover" />
-        <div className="absolute inset-0 bg-gradient-to-r from-ink via-ink/70 to-transparent" />
-        <div className="absolute inset-0 flex items-end justify-between p-6 text-paper">
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1, type: "spring", damping: 24, stiffness: 260 }}
-          >
-            <h1 className="font-display text-4xl md:text-5xl">{t("dash.hello", { name: user.name })}</h1>
-            <p className="mt-1 text-paper/80">{t(`split.${plan.split}`)}</p>
-          </motion.div>
-          <Link to="/quiz" className="text-sm text-paper underline">{t("dash.retake")}</Link>
-        </div>
-      </motion.div>
+    <div className="grid gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:gap-12">
+      <div className="min-w-0">
+        <h1 className="display text-[2.875rem] sm:text-6xl">{title}</h1>
+        <p className="mt-2 text-muted">{line}</p>
 
-      <motion.div
-        className="mt-6 grid gap-3 sm:grid-cols-3"
-        variants={stagger}
-        initial="hidden"
-        animate="show"
-      >
-        <motion.div variants={fadeUp}>
-          <Stat label={t("quiz.bmi")} value={String(plan.body.bmi)} note={t(`band.${plan.body.band}`)} />
-        </motion.div>
-        <motion.div variants={fadeUp}>
-          <Stat label={t("dash.kcal")} value={String(plan.body.calories)} note={t("progress.calorieNote")} />
-        </motion.div>
-        <motion.div variants={fadeUp}>
-          <Stat label={t("dash.protein")} value={`${plan.body.proteinG} g`} />
-        </motion.div>
-      </motion.div>
+        <section className="relative mt-4 h-[23.25rem] overflow-hidden rounded-[30px] bg-stage sm:h-[27rem]">
+          <div className="absolute top-2 right-[-1.25rem] h-[17.5rem] w-[17.5rem] sm:right-6 sm:h-[21rem] sm:w-[21rem]"><Motion slug={first.slug} /></div>
+          <div className="absolute top-5 left-5 w-40 sm:left-7 sm:w-52">
+            <p className="text-[0.9375rem] text-muted">{t("dash.firstMove")}</p>
+            <h2 className="display mt-0.5 text-[1.8rem] sm:text-4xl">{pick(move.name, locale)}</h2>
+            <p className="mt-2.5 text-[0.9375rem]">{dose(first)}</p>
+            {hint.reason === "up" && hint.weightKg > 0 ? <p className="text-[0.9375rem] font-bold">{t("dash.goUp", { kg: number(hint.weightKg) })}</p> : null}
+            <Link to={`/exercises/${move.slug}`} className="mt-1 inline-flex min-h-11 items-center text-[0.9375rem] underline underline-offset-4">{t("dash.seeForm")}</Link>
+          </div>
+          <Link to={`/train?day=${index}`} className={`${btn.work} absolute inset-x-3 bottom-3 text-xl`}>
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 2l12 7-12 7z" fill="currentColor" /></svg>
+            {isToday ? t("dash.startSession") : t("dash.startEarly", { day: t(`weekday.${day.weekday}`) })}
+          </Link>
+        </section>
 
-      <section className="mt-8">
-        <motion.h2
-          className="font-display text-3xl"
-          initial={{ opacity: 0, x: -12 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ delay: 0.22, type: "spring", damping: 24, stiffness: 280 }}
-        >
-          {t("dash.today")}
-        </motion.h2>
-        {today ? (
-          <motion.div
-            className="mt-4 grid gap-3 md:grid-cols-2"
-            variants={stagger}
-            initial="hidden"
-            animate="show"
-          >
-            {today.items.map((item) => {
-              const exercise = exerciseBySlug[item.slug];
-              const thumb = youtubeThumb(exercise.youtubeId);
-              return (
-                <motion.div key={item.slug} variants={slideIn}>
-                  <motion.div whileHover={{ y: -3, scale: 1.01 }} whileTap={{ scale: 0.98 }} transition={{ type: "spring", damping: 22, stiffness: 320 }}>
-                    <Link
-                      to={`/exercises/${exercise.slug}`}
-                      className="flex gap-4 rounded-3xl border border-line bg-panel p-3"
-                    >
-                      {thumb
-                        ? <img src={thumb} alt="" className="h-24 w-36 rounded-2xl object-cover" />
-                        : <div className="h-24 w-36 rounded-2xl bg-ink" />}
-                      <div>
-                        <p className="text-sm text-lime">{t(`muscle.${exercise.muscle}`)}</p>
-                        <p className="text-lg font-medium">{pick(exercise.name, locale)}</p>
-                        <p className="text-sm text-mist">{item.sets} {t("sets")} · {item.reps} · {t("rest")} {item.restSec}s</p>
-                      </div>
-                    </Link>
-                  </motion.div>
-                </motion.div>
-              );
-            })}
-          </motion.div>
-        ) : <p className="mt-3 text-mist">{t("dash.rest")}</p>}
+        <Climb days={plan.days} done={done} weekday={weekday} run={weekRun(workouts, todayISO())} />
+      </div>
 
-        <motion.div
-          className="mt-5 flex flex-wrap gap-3"
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.35, type: "spring", damping: 24, stiffness: 260 }}
-        >
-          <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.96 }} transition={{ type: "spring", damping: 22, stiffness: 380 }}>
-            <Link to="/train" className="inline-block rounded-full bg-oxide px-5 py-3 text-paper">{t("plan.log")}</Link>
-          </motion.div>
-          <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.96 }} transition={{ type: "spring", damping: 22, stiffness: 380 }}>
-            <Link to="/studio" className="inline-block rounded-full border border-line px-5 py-3">{t("nav.studio")}</Link>
-          </motion.div>
-          <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.96 }} transition={{ type: "spring", damping: 22, stiffness: 380 }}>
-            <Link to="/coach" className="inline-block rounded-full border border-line px-5 py-3">{t("nav.coach")}</Link>
-          </motion.div>
-        </motion.div>
-      </section>
+      <div className="flex min-w-0 flex-col gap-5 lg:pt-16">
+        <section aria-labelledby="moves">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="moves" className="text-lg font-bold">{t("dash.moves", { day: t(`weekday.${day.weekday}`) })}</h2>
+            <Link to="/plan" className={`${btn.text} shrink-0`}>{t("dash.wholeWeek")}</Link>
+          </div>
+          <ol className="mt-1 divide-y divide-line">
+            {day.items.map((item) => (
+              <li key={item.slug}>
+                <Link to={`/exercises/${item.slug}`} className="flex min-h-18 items-center gap-4 py-2">
+                  <span className="h-15 w-15 shrink-0 rounded-2xl bg-stage p-1"><Motion slug={item.slug} still={0.8} decorative /></span>
+                  <span className="min-w-0">
+                    <strong className="block leading-tight">{pick(exerciseBySlug[item.slug].name, locale)}</strong>
+                    <span className="text-[0.9375rem] text-muted">{dose(item)}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </section>
+        <Ready workouts={workouts} />
+        <Link to="/food" className="flex items-center justify-between gap-4 rounded-3xl bg-surface px-5 py-4">
+          <span>
+            <strong className="block">{t("dash.food")}</strong>
+            <span className="text-[0.9375rem] text-muted">{t("dash.foodLine", { kcal: number(plan.body.calories) })}</span>
+          </span>
+          <span className="figure-number shrink-0 text-4xl">{plan.body.proteinG} g</span>
+        </Link>
+      </div>
     </div>
   );
 }
 
-function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
+/** The week as rising steps. Blue is done, orange is today. */
+function Climb({ days, done, weekday, run }: { days: PlanDay[]; done: Set<string>; weekday: number; run: number }) {
+  const { t } = useTranslation();
+  const count = days.filter((day) => done.has(dayLabel(day))).length;
   return (
-    <div className="rounded-3xl border border-line bg-panel p-4">
-      <p className="text-sm text-mist">{label}</p>
-      <p className="font-display text-4xl">{value}</p>
-      {note ? <p className="mt-2 line-clamp-3 text-xs text-mist">{note}</p> : null}
-    </div>
+    <section className="mt-6" aria-labelledby="climb">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <h2 id="climb" className="text-lg font-bold">{t("dash.climb")}</h2>
+        <p className="text-[0.9375rem] text-muted">{t("dash.weekDone", { done: count, total: days.length })}{run > 1 ? `, ${t("dash.run", { count: run })}` : ""}</p>
+      </div>
+      <ol className="mt-2 flex items-end gap-1.5">
+        {days.map((day, step) => {
+          const state = done.has(dayLabel(day)) ? "done" : day.weekday === weekday ? "today" : "open";
+          const look = { done: "border-rest bg-rest text-white", today: "border-work bg-work text-on-work", open: "border-line" }[state];
+          return (
+            <li key={dayLabel(day)} className="min-w-0 flex-1">
+              <Link to={`/train?day=${step}`} className="block">
+                <span className={`block rounded-xl border-2 text-sm font-bold ${days.length > 4 ? "p-1.5" : "px-2.5 py-2"} ${look}`} style={{ height: `${44 + (66 * step) / Math.max(1, days.length - 1)}px` }}>
+                  {state === "done" ? <Tick label={t("dash.done")} wide={days.length < 5} /> : state === "today" ? <span className="block truncate">{t("dash.today")}</span> : null}
+                </span>
+                <span className="mt-1.5 block truncate text-sm font-bold">{t(`weekdayShort.${day.weekday}`)}</span>
+                <span className="block truncate text-sm text-muted">{t(`focus.${day.focus}`)}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+function Tick({ label, wide }: { label: string; wide: boolean }) {
+  if (wide) return <span className="block truncate">{label}</span>;
+  return (
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label={label}>
+      <path d="M4 10.5l4 4 8-9" />
+    </svg>
+  );
+}
+
+function Ready({ workouts }: { workouts: WorkoutLog[] }) {
+  const { t } = useTranslation();
+  const state = recovery(workouts, new Date());
+  const resting = MUSCLES.filter((muscle) => state[muscle].level === "resting");
+  return (
+    <Link to="/progress" className="flex min-h-14 items-center gap-3 rounded-3xl bg-surface px-5 py-3">
+      <span aria-hidden="true" className={`h-3 w-3 shrink-0 rounded-full ${resting.length > 0 ? "bg-work" : "bg-rest-light"}`} />
+      <span>{resting.length > 0 ? t("dash.stillResting", { muscles: resting.slice(0, 3).map((muscle) => t(`muscle.${muscle}`)).join(", ") }) : t("dash.allReady")}</span>
+    </Link>
   );
 }

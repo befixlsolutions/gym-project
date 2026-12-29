@@ -1,5 +1,5 @@
 import { exerciseBySlug } from "@shared/exercises";
-import type { Locale, PlanDay, Profile, TrainingPlan } from "@shared/types";
+import type { Locale, Pattern, PlanDay, Profile, TrainingPlan } from "@shared/types";
 import { pick } from "../lib";
 
 export type TierId = "desk" | "coach" | "floor";
@@ -21,18 +21,18 @@ export const priceTiers: PriceTier[] = [
     inr: 0,
     open: true,
     name: { en: "Desk", hi: "डेस्क" },
-    period: { en: "Free. This is the app you have.", hi: "मुफ़्त। यही ऐप अभी खुला है।" },
+    period: { en: "The app you have now.", hi: "यही ऐप, जो अभी आपके पास है।" },
     points: {
       en: [
         "A week from your days, equipment, and joints",
-        "The studio animations and the exercise pages",
-        "Logging sets and the progress chart",
+        "The animated figure and every exercise page",
+        "Guided sessions, a food log and progress charts",
         "Side-view camera check on squat, push-up, and lunge",
       ],
       hi: [
-        "तुम्हारे दिन, उपकरण और जोड़ों से बना हफ़्ता",
-        "स्टूडियो के एनिमेशन और एक्सरसाइज़ पेज",
-        "सेट लॉग और प्रगति का चार्ट",
+        "आपके दिन, उपकरण और जोड़ों से बना हफ़्ता",
+        "चलता हुआ मॉडल और हर एक्सरसाइज़ का पेज",
+        "गाइडेड सेशन, खाने का लॉग और प्रगति के चार्ट",
         "स्क्वाट, पुश-अप और लंज पर साइड-व्यू कैमरा जाँच",
       ],
     },
@@ -42,7 +42,7 @@ export const priceTiers: PriceTier[] = [
     inr: 799,
     open: true,
     name: { en: "Coach", hi: "कोच" },
-    period: { en: "₹799 a month, when checkout opens.", hi: "₹799 हर महीने, जब चेकआउट खुले।" },
+    period: { en: "A month, once checkout opens.", hi: "हर महीने, जब चेकआउट खुलेगा।" },
     points: {
       en: [
         "A coach note written from this plan, not a template",
@@ -61,16 +61,16 @@ export const priceTiers: PriceTier[] = [
     inr: 1499,
     open: false,
     name: { en: "Floor", hi: "फ़्लोर" },
-    period: { en: "₹1,499 a month. Not open.", hi: "₹1,499 हर महीने। अभी खुला नहीं।" },
+    period: { en: "A month. Not open yet.", hi: "हर महीने। अभी खुला नहीं है।" },
     points: {
       en: [
         "Everything in Coach",
-        "The camera check is already on the log",
+        "The camera check is already in your sessions",
         "This tier is not for sale",
       ],
       hi: [
         "कोच में जो है, वह सब",
-        "कैमरा जाँच लॉग पर पहले से है",
+        "कैमरा जाँच सेशन में पहले से है",
         "यह प्लान अभी बिकता नहीं",
       ],
     },
@@ -96,7 +96,7 @@ function names(day: PlanDay, locale: Locale) {
   return day.items.map((item) => exerciseBySlug[item.slug]).filter((item) => item != null).map((item) => pick(item.name, locale));
 }
 
-export function coachBrief(plan: TrainingPlan, profile: Profile, locale: Locale): CoachBrief {
+export function coachBrief(plan: TrainingPlan, profile: Profile, locale: Locale, patternName: (pattern: Pattern) => string): CoachBrief {
   const hi = locale === "hi";
   const goalLabel = (hi
     ? { fat_loss: "चर्बी घटाना", muscle: "मांसपेशी", strength: "ताकत", general: "बेहतर महसूस करना" }
@@ -108,17 +108,17 @@ export function coachBrief(plan: TrainingPlan, profile: Profile, locale: Locale)
     const middle = list.slice(1, -1);
     const dose = day.items[0];
     const open = hi
-      ? `${first} से खोलो। ${dose ? `${dose.sets} × ${dose.reps}, फिर ${dose.restSec} सेकंड आराम।` : ""} छोटा काम पहले मत करो।`
-      : `Open with ${first}. ${dose ? `${dose.sets} × ${dose.reps}, then rest ${dose.restSec}s.` : ""} Do not start with the small work.`;
+      ? `${first}। ${dose ? `${dose.sets} × ${dose.reps}, फिर ${dose.restSec} सेकंड आराम।` : ""} छोटे मूव बाद के लिए रखें।`
+      : `${first}. ${dose ? `${dose.sets} × ${dose.reps}, then rest ${dose.restSec} seconds.` : ""} Leave the small moves for later.`;
     const work = middle.length === 0
-      ? (hi ? "बीच में और कुछ नहीं। यही दिन का काम है।" : "Nothing sits in the middle. That move is the day.")
-      : (hi ? `फिर ${middle.join(", ")}। वही डोज़, उसी क्रम में।` : `Then ${middle.join(", ")}. Same dose, in that order.`);
+      ? (hi ? "बीच में और कुछ नहीं। आज का काम यही एक मूव है।" : "Nothing sits in the middle. That one move is the day.")
+      : (hi ? `${middle.join(", ")}। इसी क्रम में करें।` : `${middle.join(", ")}. Keep that order.`);
     const close = first === last
-      ? (hi ? "आखिरी रेप के बाद रुक जाओ।" : "After the last rep, stop.")
-      : (hi ? `${last} पर बंद करो। उसके बाद सेशन खत्म।` : `Close on ${last}. After it, the session is over.`);
+      ? (hi ? "आखिरी रेप के बाद रुक जाएँ।" : "Stop after the last rep.")
+      : (hi ? `${last}। इसके बाद सेशन खत्म।` : `${last}. After it, the session is over.`);
     const watch = day.skipped.length > 0
-      ? (hi ? `जोड़ की वजह से हटा: ${day.skipped.join(", ")}। दर्द हो तो सेट वहीं खत्म।` : `Removed for a joint: ${day.skipped.join(", ")}. If something hurts, the set is over.`)
-      : (hi ? "इस दिन कोई पैटर्न नहीं हटा।" : "No pattern was removed on this day.");
+      ? (hi ? `जोड़ बचाने के लिए हटाया: ${day.skipped.map(patternName).join(", ")}। दर्द हो तो सेट वहीं रोक दें।` : `Left out to protect a joint: ${day.skipped.map(patternName).join(", ")}. If something hurts, stop the set.`)
+      : (hi ? "इस दिन से कुछ नहीं हटाया गया। दर्द हो तो सेट वहीं रोक दें।" : "Nothing was left out on this day. If something hurts, stop the set.");
     return { weekday: day.weekday, focus: day.focus, open, work, close, watch };
   });
 
@@ -131,15 +131,16 @@ export function coachBrief(plan: TrainingPlan, profile: Profile, locale: Locale)
 }
 
 function foodLine(plan: TrainingPlan, hi: boolean): string {
-  const { calories, proteinG, band } = plan.body;
+  const { proteinG, band } = plan.body;
+  const calories = plan.body.calories.toLocaleString("en-IN");
   if (hi) {
     if (band === "youth") return `${calories} किलोकैलोरी और ${proteinG} ग्राम प्रोटीन। 18 से कम पर वयस्क लेबल नहीं लगता। हफ़्ता फिर भी यही है।`;
-    if (band === "underweight") return `${calories} किलोकैलोरी और ${proteinG} ग्राम प्रोटीन। सरप्लस खाओ। इस सेशन को कार्डियो मत बनाओ।`;
-    if (band === "overweight" || band === "obesity") return `${calories} किलोकैलोरी और ${proteinG} ग्राम प्रोटीन। आराम पूरा लो। पसीने के लिए रेप मत काटो।`;
-    return `${calories} किलोकैलोरी और ${proteinG} ग्राम प्रोटीन। प्लान का अंक काफ़ी है।`;
+    if (band === "underweight") return `${calories} किलोकैलोरी और ${proteinG} ग्राम प्रोटीन। पूरा खाएँ। सेशन को कार्डियो न बनाएँ।`;
+    if (band === "overweight" || band === "obesity") return `${calories} किलोकैलोरी और ${proteinG} ग्राम प्रोटीन। आराम पूरा लें। सिर्फ़ पसीने के लिए रेप न घटाएँ।`;
+    return `${calories} किलोकैलोरी और ${proteinG} ग्राम प्रोटीन। प्लान का यही लक्ष्य काफ़ी है।`;
   }
   if (band === "youth") return `${calories} kcal and ${proteinG} g protein. Under 18, the adult label stays off. The week is still this week.`;
-  if (band === "underweight") return `${calories} kcal and ${proteinG} g protein. Eat the surplus. Do not turn the session into cardio.`;
+  if (band === "underweight") return `${calories} kcal and ${proteinG} g protein. Eat all of it, and do not turn the session into cardio.`;
   if (band === "overweight" || band === "obesity") return `${calories} kcal and ${proteinG} g protein. Take the full rest. Do not cut reps just to sweat.`;
-  return `${calories} kcal and ${proteinG} g protein. The number in the plan is the number.`;
+  return `${calories} kcal and ${proteinG} g protein. That target is enough.`;
 }

@@ -23,6 +23,7 @@ export async function getDb(): Promise<Db> {
       db.collection("plans").createIndex({ userId: 1 }, { unique: true }),
       db.collection("workoutLogs").createIndex({ userId: 1 }),
       db.collection("weightLogs").createIndex({ userId: 1 }),
+      db.collection("foodDays").createIndex({ userId: 1, eatenOn: 1 }, { unique: true }),
     ]).catch(console.error);
   }
   return db;
