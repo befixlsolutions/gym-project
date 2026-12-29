@@ -112,6 +112,7 @@ export function FloorCheck({ kind, onApply }: { kind: FormCheck; onApply: (reps:
         lastTime = current.currentTime;
         const now = performance.now();
         const timestamp = Math.max(now, lastTs + 1);
+        const elapsedMs = lastTs ? timestamp - lastTs : undefined;
         lastTs = timestamp;
         let landmarks: { x: number; y: number; visibility?: number }[] = [];
         try {
@@ -126,7 +127,7 @@ export function FloorCheck({ kind, onApply }: { kind: FormCheck; onApply: (reps:
           stopRef.current();
           return;
         }
-        const next = evaluate(kindRef.current, landmarks, stateRef.current);
+        const next = evaluate(kindRef.current, landmarks, stateRef.current, { elapsedMs, aspect: current.videoWidth / current.videoHeight });
         stateRef.current = next.state;
         reportRef.current = next.report;
         paint(canvas, current, next.report.overlay, mirror);

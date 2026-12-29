@@ -82,7 +82,7 @@ function feed(kind: FormCheck, frames: Landmark[][], smooth = false) {
   return { reports, state };
 }
 
-const squatRep = feed("squat", [squat(180), squat(90), squat(90), squat(180), squat(180)]);
+const squatRep = feed("squat", [squat(180), squat(125), squat(90), squat(180), squat(180)]);
 assert(squatRep.reports[1].phase === "folding", "second squat frame is the descent");
 assert(squatRep.reports[2].phase === "bottom", "third squat frame is the bottom");
 assert(squatRep.reports[4].reps === 1, "a full squat counts one rep");
@@ -159,6 +159,46 @@ const held = feed("squat", [
   ...Array.from({ length: 12 }, () => squat(180)),
 ], true);
 assert(held.reports.at(-1)?.reps === 1, "a held bottom still counts when the angle is smoothed");
+
+/* A slow phone may only catch the top and the bottom. */
+const slow = feed("squat", [squat(180), squat(90), squat(180), squat(90), squat(180)]);
+assert(slow.state.reps === 2 && slow.state.cleanReps === 2, "one frame at each end is enough");
+
+/* Smoothing follows the clock, not the frame count. */
+function timed(elapsedMs: number) {
+  let state = emptyChecker();
+  for (let time = 0; time <= 9000; time += elapsedMs) {
+    const knee = 130 + 45 * Math.cos((time / 3000) * 2 * Math.PI);
+    state = evaluate("squat", squat(knee), state, { elapsedMs }).state;
+  }
+  return state.reps;
+}
+for (const elapsedMs of [33, 50, 100, 200, 300]) assert(timed(elapsedMs) === 3, `three squats at ${Math.round(1000 / elapsedMs)} frames a second, got ${timed(elapsedMs)}`);
+
+/* The same body must give the same answer in a wide and a tall picture. */
+function framed(landmarks: Landmark[], aspect: number): Landmark[] {
+  return landmarks.map((point) => ({ ...point, x: 0.5 + (point.x - 0.5) / aspect }));
+}
+for (const aspect of [9 / 16, 1, 16 / 9]) {
+  const half = evaluate("squat", framed(squat(120), aspect), emptyChecker(), { smooth: false, aspect });
+  near(half.state.bend ?? 0, 120, `knee angle at ${aspect.toFixed(2)}`);
+}
+
+/* Sag stays sag when the person faces the other way. */
+const mirrored = pushup("bent", "sag").map((point) => ({ ...point, x: 1 - point.x }));
+const other = evaluate("pushup", mirrored, emptyChecker(), { smooth: false });
+assert(other.report.cues.some((cue) => cue.id === "hip_sag" && cue.ok === false), "hip sag is the cue facing right too");
+assert(!other.report.cues.some((cue) => cue.id === "hip_pike" && cue.ok === false), "a mirrored sag is not a pike");
+
+/* A blink does not cost a rep. Walking away does. */
+const blink = feed("squat", [squat(180), squat(90), [], [], squat(180), squat(180)]);
+assert(blink.state.reps === 1, "two lost frames keep the rep");
+const gone = feed("squat", [squat(180), squat(90), ...Array.from({ length: 12 }, () => []), squat(180), squat(180)]);
+assert(gone.state.reps === 0, "a long gap drops the rep in progress");
+
+/* Few people lock out between lunges. */
+const soft = feed("lunge", [lunge(150, 0), lunge(90, 0), lunge(150, 0), lunge(90, 0), lunge(150, 0)]);
+assert(soft.state.reps === 2, "a soft top still counts a lunge");
 
 const model = statSync(new URL("../client/public/models/pose_landmarker_lite.task", import.meta.url));
 assert(model.size > 1_000_000, "the pose model file is missing");
