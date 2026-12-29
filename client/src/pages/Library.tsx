@@ -1,10 +1,8 @@
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { exercises, muscles } from "@shared/exercises";
 import type { Exercise, Muscle } from "@shared/types";
-import { artMuscles, artUrl, coveredByOurs, loadArt, type ArtMove } from "../catalog";
-import { Credit } from "../components/Shell";
 import { btn, Chip, PageTitle } from "../components/ui";
 import { pick, useLocale } from "../lib";
 import { Motion } from "../motion/Motion";
@@ -17,20 +15,11 @@ export function Library() {
   const { t, i18n } = useTranslation();
   const locale = useLocale();
   const [params, setParams] = useSearchParams();
-  const [art, setArt] = useState<ArtMove[] | "loading" | "failed">("loading");
   const [limit, setLimit] = useState(PAGE);
   const asked = params.get("muscle") as Muscle | null;
   const muscle = asked && muscles.includes(asked) ? asked : null;
   const query = params.get("q") ?? "";
   const words = useDeferredValue(query).trim().toLowerCase();
-
-  useEffect(() => {
-    let active = true;
-    loadArt()
-      .then((moves) => { if (active) setArt(moves); })
-      .catch(() => { if (active) setArt("failed"); });
-    return () => { active = false; };
-  }, []);
 
   function update(key: "muscle" | "q", value: string | null) {
     setLimit(PAGE);
@@ -41,7 +30,6 @@ export function Library() {
     }, { replace: true });
   }
 
-  /* Both languages, so "back" and "पीठ" find the same moves whichever one is on. */
   const ours = useMemo(() => {
     const both = [i18n.getFixedT("en"), i18n.getFixedT("hi")];
     const text = (exercise: Exercise) => [
@@ -52,14 +40,9 @@ export function Library() {
     return exercises.map((exercise) => ({ exercise, text: text(exercise).toLowerCase() }));
   }, [i18n]);
 
-  const others = useMemo(() => (Array.isArray(art) ? art : [])
-    .filter((move) => !coveredByOurs.has(move.id))
-    .map((move) => ({ move, muscles: artMuscles(move.primary), text: [move.name, move.body, move.gear, move.kind, ...move.primary, ...artMuscles(move.primary)].join(" ").toLowerCase() }))
-    .sort((a, b) => Number(b.move.kind === "strength") - Number(a.move.kind === "strength")), [art]);
-
   const found = (text: string) => words.split(/\s+/).every((word) => text.includes(word));
   const coached = ours.filter(({ exercise, text }) => (!muscle || exercise.muscle === muscle) && found(text));
-  const more = others.filter((item) => (!muscle || item.muscles.includes(muscle)) && found(item.text));
+  const visible = coached.slice(0, limit);
 
   return (
     <div>
@@ -77,11 +60,11 @@ export function Library() {
         {muscles.map((item) => <Chip key={item} active={muscle === item} onClick={() => update("muscle", item)}>{t(`muscle.${item}`)}</Chip>)}
       </div>
 
-      {coached.length > 0 ? (
+      {visible.length > 0 ? (
         <section className="mt-6" aria-labelledby="coached">
           <h2 id="coached" className="text-xl font-bold">{t("library.coached")}</h2>
           <ul className={grid}>
-            {coached.map(({ exercise }) => (
+            {visible.map(({ exercise }) => (
               <li key={exercise.slug} className="grid">
                 <Link to={`/exercises/${exercise.slug}`} className={card}>
                   <span className="relative block aspect-[1/0.94] bg-stage"><span className="absolute inset-3"><Motion slug={exercise.slug} decorative /></span></span>
@@ -90,38 +73,13 @@ export function Library() {
               </li>
             ))}
           </ul>
-        </section>
-      ) : null}
-
-      {more.length > 0 ? (
-        <section className="mt-10" aria-labelledby="more">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-            <h2 id="more" className="text-xl font-bold">{t("library.more")}</h2>
-            <p className="text-sm text-muted"><Credit /></p>
-          </div>
-          <p className="mt-1 text-muted">{t("library.moreNote")}</p>
-          <ul className={grid}>
-            {more.slice(0, limit).map(({ move, muscles: worked }) => (
-              <li key={move.id} className="grid">
-                <Link to={`/explore/${move.id}`} className={card}>
-                  <span className="relative block aspect-[1/0.94] bg-[#d7f0fa]">
-                    <img src={artUrl(move.start)} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
-                    {move.peak ? <img src={artUrl(move.peak)} alt="" loading="lazy" className="peak absolute inset-0 h-full w-full object-cover" /> : null}
-                  </span>
-                  <CardText name={move.name} info={[...worked.slice(0, 1).map((item) => t(`muscle.${item}`)), capital(move.gear)].join(", ")} />
-                </Link>
-              </li>
-            ))}
-          </ul>
-          {more.length > limit ? (
-            <button type="button" onClick={() => setLimit((now) => now + PAGE)} className={`${btn.solid} mt-5 w-full sm:w-auto`}>{t("library.show", { count: more.length - limit })}</button>
+          {coached.length > limit ? (
+            <button type="button" onClick={() => setLimit((now) => now + PAGE)} className={`${btn.solid} mt-5 w-full sm:w-auto`}>{t("library.show", { count: coached.length - limit })}</button>
           ) : null}
         </section>
       ) : null}
 
-      {art === "failed" ? <p className="mt-8 text-muted">{t("library.artFailed")}</p> : null}
-      {art === "loading" ? <p className="mt-8 text-muted">{t("library.artLoading")}</p> : null}
-      {art !== "loading" && coached.length + more.length === 0 ? <p role="status" className="mt-8 text-lg">{t("library.none")}</p> : null}
+      {coached.length === 0 ? <p role="status" className="mt-8 text-lg">{t("library.none")}</p> : null}
     </div>
   );
 }
@@ -133,8 +91,4 @@ function CardText({ name, info }: { name: string; info: string }) {
       <span className="mt-0.5 block text-sm text-muted">{info}</span>
     </span>
   );
-}
-
-function capital(text: string) {
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }

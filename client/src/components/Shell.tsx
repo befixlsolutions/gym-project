@@ -37,7 +37,6 @@ export function Frame({ children }: { children: ReactNode }) {
       <main className="mx-auto w-full max-w-6xl flex-1 px-5 pt-3 pb-10">{children}</main>
       <footer className="mx-auto w-full max-w-6xl px-5 pb-8 text-sm text-muted">
         <p className="max-w-3xl">{t("disclaimer")}</p>
-        <p className="mt-2"><Credit /></p>
       </footer>
       {member ? (
         <nav aria-label={t("nav.label")} className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 rounded-t-[26px] bg-surface px-2 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-6px_24px_rgb(14_26_48/0.08)] lg:hidden">
@@ -57,8 +56,3 @@ export function Shell() {
   return <Frame><Outlet /></Frame>;
 }
 
-/** RepDB's free licence asks for this link to stay visible. */
-export function Credit() {
-  const { t } = useTranslation();
-  return <>{t("credit")} <a href="https://repdb.co" rel="nofollow noreferrer" target="_blank" className="underline underline-offset-2">RepDB (repdb.co)</a></>;
-}

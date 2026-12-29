@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import type { Profile, PublicUser, TrainingPlan } from "@shared/types";
+import type { Profile, PublicUser, Subscription, TrainingPlan } from "@shared/types";
 import { api } from "./api";
 import { setLanguage } from "./i18n";
 
@@ -7,6 +7,7 @@ export type Session = {
   user: PublicUser;
   profile: Profile | null;
   plan: TrainingPlan | null;
+  subscription: Subscription | null;
 };
 
 type AuthValue = {

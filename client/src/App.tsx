@@ -7,7 +7,6 @@ import { AuthPage } from "./pages/AuthPage";
 import { CoachPage } from "./pages/CoachPage";
 import { Dashboard } from "./pages/Dashboard";
 import { ExercisePage } from "./pages/ExercisePage";
-import { ExplorePage } from "./pages/ExplorePage";
 import { FoodPage } from "./pages/FoodPage";
 import { Landing } from "./pages/Landing";
 import { Library } from "./pages/Library";
@@ -36,7 +35,6 @@ export function App() {
       <Route element={<Shell />}>
         <Route path="/exercises" element={<Library />} />
         <Route path="/exercises/:slug" element={<ExercisePage />} />
-        <Route path="/explore/:id" element={<ExplorePage />} />
         <Route path="/app" element={<Member><Dashboard /></Member>} />
         <Route path="/plan" element={<Member><PlanPage /></Member>} />
         <Route path="/coach" element={<Member><CoachPage /></Member>} />

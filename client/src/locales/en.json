@@ -563,7 +563,9 @@
     "start": "Start free",
     "here": "You are reading it above",
     "perMonth": "A month. Cancel any time.",
-    "soon": "A month, once checkout opens."
+    "soon": "A month, once checkout opens.",
+    "subscribe": "Subscribe · ₹799/mo",
+    "manageSubscription": "Manage subscription"
   },
   "done": {
     "title": "{{focus}} done",
@@ -671,5 +673,23 @@
       "bad_payment": "We could not confirm this payment yet. Reload this page in a minute before you pay again.",
       "server": "Something went wrong. Reload this page before you try again."
     }
+  },
+  "checkout": {
+    "title": "Subscribe to Coach",
+    "manage": "Your subscription",
+    "pay": "Pay",
+    "processing": "Processing payment…",
+    "secured": "Secured · Cancel any time",
+    "successTitle": "You're in!",
+    "successNote": "Coach is now active. Your first note is ready.",
+    "close": "Done",
+    "active": "Coach is active",
+    "nextPayment": "Next payment on",
+    "cancel": "Cancel subscription",
+    "cancelNote": "You'll keep Coach until",
+    "confirmCancel": "Yes, cancel",
+    "cancelling": "Cancelling…",
+    "cancelledTitle": "Subscription cancelled",
+    "cancelledNote": "You have access until"
   }
 }

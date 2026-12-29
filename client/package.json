@@ -3,10 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "predev": "node ../scripts/fetch-media.mjs --optional",
     "dev": "vite",
     "check": "tsc --noEmit",
-    "prebuild": "node ../scripts/fetch-media.mjs",
     "build": "tsc --noEmit && vite build"
   },
   "dependencies": {

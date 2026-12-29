@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "../auth";
 import { HeaderCluster } from "../components/HeaderTools";
 import { PriceCards } from "../components/PriceCards";
-import { Credit } from "../components/Shell";
 import { btn, Logo } from "../components/ui";
 import { useLocale } from "../lib";
 import { Motion } from "../motion/Motion";
@@ -119,7 +118,6 @@ export function Landing() {
 
       <footer className={`${wrap} mt-16 flex flex-wrap justify-between gap-x-10 gap-y-3 pb-10 text-[0.9375rem] text-muted`}>
         <p className="max-w-2xl">{t("disclaimer")}</p>
-        <p><Credit /></p>
       </footer>
     </div>
   );

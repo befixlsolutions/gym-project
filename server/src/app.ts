@@ -142,8 +142,9 @@ app.get("/api/auth/me", requireUser, async (req, res, next) => {
       res.status(401).json({ error: "unauthorized" });
       return;
     }
-    const [profile, plan] = await Promise.all([readProfile(userId), readPlan(userId)]);
-    res.json({ user: { id: user._id, name: user.name, email: user.email }, profile, plan });
+    const [profile, plan, subRow] = await Promise.all([readProfile(userId), readPlan(userId), db.collection("subscriptions").findOne({ userId })]);
+    const subscription = subRow ? { plan: subRow.plan, active: subRow.active, startedAt: subRow.startedAt, nextPaymentOn: subRow.nextPaymentOn, ...(subRow.cancelledAt ? { cancelledAt: subRow.cancelledAt } : {}) } : null;
+    res.json({ user: { id: user._id, name: user.name, email: user.email }, profile, plan, subscription });
   } catch (error) {
     next(error);
   }
@@ -397,6 +398,63 @@ app.put("/api/food/:date", requireUser, async (req, res, next) => {
   } catch (error) {
     next(error);
   }
+});
+
+function nextPaymentDate(from: Date): string {
+  const d = new Date(from);
+  d.setMonth(d.getMonth() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+app.get("/api/subscription", requireUser, async (req, res, next) => {
+  try {
+    const db = await getDb();
+    const row = await db.collection("subscriptions").findOne({ userId: (req as Authed).userId });
+    if (!row) { res.json({ subscription: null }); return; }
+    res.json({
+      subscription: {
+        plan: row.plan,
+        active: row.active,
+        startedAt: row.startedAt,
+        nextPaymentOn: row.nextPaymentOn,
+        ...(row.cancelledAt ? { cancelledAt: row.cancelledAt } : {}),
+      },
+    });
+  } catch (error) { next(error); }
+});
+
+app.post("/api/subscribe", requireUser, async (req, res, next) => {
+  try {
+    const parsed = z.object({ plan: z.literal("coach"), method: z.enum(["upi", "card"]) }).safeParse(req.body);
+    if (!parsed.success) { res.status(400).json({ error: "invalid_body" }); return; }
+    const userId = (req as Authed).userId;
+    const now = new Date();
+    const sub = {
+      plan: parsed.data.plan,
+      active: true,
+      startedAt: now.toISOString(),
+      nextPaymentOn: nextPaymentDate(now),
+    };
+    const db = await getDb();
+    await db.collection("subscriptions").updateOne(
+      { userId },
+      { $set: { userId, ...sub } },
+      { upsert: true },
+    );
+    res.status(201).json({ subscription: sub });
+  } catch (error) { next(error); }
+});
+
+app.delete("/api/subscription", requireUser, async (req, res, next) => {
+  try {
+    const userId = (req as Authed).userId;
+    const db = await getDb();
+    const row = await db.collection("subscriptions").findOne({ userId });
+    if (!row || !row.active) { res.status(404).json({ error: "not_found" }); return; }
+    const cancelledAt = new Date().toISOString();
+    await db.collection("subscriptions").updateOne({ userId }, { $set: { active: false, cancelledAt } });
+    res.json({ cancelledAt, paidUntil: row.nextPaymentOn });
+  } catch (error) { next(error); }
 });
 
 app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
