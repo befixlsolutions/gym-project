@@ -1,106 +1,58 @@
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { useEffect, type ReactNode } from "react";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { AnimatePresence, motion } from "framer-motion";
+import { useAuth } from "../auth";
 import { HeaderCluster } from "./HeaderTools";
+import { Logo } from "./ui";
 
-const links = [
-  ["/app", "nav.today"],
-  ["/studio", "nav.studio"],
-  ["/exercises", "nav.library"],
-  ["/plan", "nav.plan"],
-  ["/coach", "nav.coach"],
-  ["/train", "nav.train"],
-  ["/progress", "nav.progress"],
+const tabs = [
+  { to: "/app", key: "nav.today", icon: "M4 20v-5M12 20V10M20 20V4" },
+  { to: "/exercises", key: "nav.moves", icon: "M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12" },
+  { to: "/food", key: "nav.food", icon: "M3 11h18a9 9 0 0 1-18 0zM8 7c0-2 2-2 2-4M13 7c0-2 2-2 2-4" },
+  { to: "/progress", key: "nav.progress", icon: "M3 17l6-6 4 4 8-9M15 6h6v6" },
 ] as const;
 
-const pageVariants = {
-  initial: { opacity: 0, y: 14 },
-  animate: {
-    opacity: 1,
-    y: 0,
-    transition: { type: "spring" as const, damping: 28, stiffness: 260, mass: 0.8 },
-  },
-  exit: {
-    opacity: 0,
-    y: -8,
-    transition: { duration: 0.15, ease: "easeIn" as const },
-  },
-};
-
-export function Shell() {
+/** Header on every page. Signed-in people get the four tabs: along the bottom on a phone, in the header on a wide screen. */
+export function Frame({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
-  const location = useLocation();
+  const { session } = useAuth();
+  const { pathname } = useLocation();
+  const member = Boolean(session?.user);
+
+  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
 
   return (
-    <div className="min-h-screen">
-      <header className="sticky top-0 z-20 border-b border-line/80 bg-moss/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3">
-          <NavLink to="/app" className="font-display text-2xl tracking-tight">{t("brand")}</NavLink>
-          <nav className="flex flex-1 gap-1 overflow-x-auto text-sm">
-            {links.map(([to, key]) => (
-              <NavLink
-                key={to}
-                to={to}
-                className={({ isActive }) =>
-                  `relative rounded-full px-3 py-1.5 whitespace-nowrap transition-colors ${isActive ? "text-ink" : "text-mist hover:text-oxide"}`
-                }
-              >
-                {({ isActive }) => (
-                  <>
-                    {isActive && (
-                      <motion.span
-                        layoutId="nav-pill"
-                        className="absolute inset-0 rounded-full bg-lime"
-                        transition={{ type: "spring", bounce: 0.25, duration: 0.4 }}
-                      />
-                    )}
-                    <span className="relative z-10">{t(key)}</span>
-                  </>
-                )}
-              </NavLink>
+    <div className={`flex min-h-dvh flex-col ${member ? "pb-22 lg:pb-0" : ""}`}>
+      <header className="mx-auto flex w-full max-w-6xl items-center gap-8 px-5 pt-4 pb-2">
+        <Link to={member ? "/app" : "/"} className="flex min-h-11 items-center gap-2 text-2xl font-bold"><Logo />{t("brand")}</Link>
+        {member ? (
+          <nav aria-label={t("nav.label")} className="hidden gap-1 lg:flex">
+            {tabs.map((tab) => (
+              <NavLink key={tab.to} to={tab.to} className={({ isActive }) => `flex min-h-11 items-center rounded-full px-4 font-bold ${isActive ? "bg-solid text-on-solid" : "text-muted hover:text-ink"}`}>{t(tab.key)}</NavLink>
             ))}
           </nav>
-          <HeaderCluster />
-        </div>
+        ) : null}
+        <div className="ml-auto"><HeaderCluster /></div>
       </header>
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.main
-          key={location.pathname}
-          variants={pageVariants}
-          initial="initial"
-          animate="animate"
-          exit="exit"
-          className="mx-auto max-w-6xl px-4 py-8"
-        >
-          <Outlet />
-        </motion.main>
-      </AnimatePresence>
-      <footer className="mx-auto max-w-6xl px-4 pb-10 text-sm text-mist">{t("disclaimer")}</footer>
+      <main className="mx-auto w-full max-w-6xl flex-1 px-5 pt-3 pb-10">{children}</main>
+      <footer className="mx-auto w-full max-w-6xl px-5 pb-8 text-sm text-muted">
+        <p className="max-w-3xl">{t("disclaimer")}</p>
+      </footer>
+      {member ? (
+        <nav aria-label={t("nav.label")} className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 rounded-t-[26px] bg-surface px-2 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-6px_24px_rgb(14_26_48/0.08)] lg:hidden">
+          {tabs.map((tab) => (
+            <NavLink key={tab.to} to={tab.to} className={({ isActive }) => `flex min-h-13 flex-col items-center justify-center gap-0.5 text-[0.8125rem] ${isActive ? "font-bold text-accent" : "text-muted"}`}>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={tab.icon} /></svg>
+              {t(tab.key)}
+            </NavLink>
+          ))}
+        </nav>
+      ) : null}
     </div>
   );
 }
 
-export function Choice({
-  active,
-  title,
-  body,
-  onClick,
-}: {
-  active: boolean;
-  title: string;
-  body?: string;
-  onClick: () => void;
-}) {
-  return (
-    <motion.button
-      type="button"
-      onClick={onClick}
-      whileTap={{ scale: 0.97 }}
-      transition={{ type: "spring", damping: 25, stiffness: 400 }}
-      className={`rounded-2xl border px-4 py-3 text-left ${active ? "border-lime bg-lime text-ink" : "border-line bg-panel hover:border-mist"}`}
-    >
-      <div className="font-medium">{title}</div>
-      {body ? <div className={`mt-1 text-sm ${active ? "text-ink/80" : "text-mist"}`}>{body}</div> : null}
-    </motion.button>
-  );
+export function Shell() {
+  return <Frame><Outlet /></Frame>;
 }
+

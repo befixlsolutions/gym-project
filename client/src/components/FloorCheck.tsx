@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { emptyChecker, evaluate, type CheckerState, type FrameReport, type Overlay } from "@shared/formcheck";
 import type { FormCheck } from "@shared/types";
 import { loadLandmarker } from "../form/landmarker";
+import { btn } from "./ui";
 
 type CameraError = "denied" | "missing" | "failed";
 
@@ -111,6 +112,7 @@ export function FloorCheck({ kind, onApply }: { kind: FormCheck; onApply: (reps:
         lastTime = current.currentTime;
         const now = performance.now();
         const timestamp = Math.max(now, lastTs + 1);
+        const elapsedMs = lastTs ? timestamp - lastTs : undefined;
         lastTs = timestamp;
         let landmarks: { x: number; y: number; visibility?: number }[] = [];
         try {
@@ -125,7 +127,7 @@ export function FloorCheck({ kind, onApply }: { kind: FormCheck; onApply: (reps:
           stopRef.current();
           return;
         }
-        const next = evaluate(kindRef.current, landmarks, stateRef.current);
+        const next = evaluate(kindRef.current, landmarks, stateRef.current, { elapsedMs, aspect: current.videoWidth / current.videoHeight });
         stateRef.current = next.state;
         reportRef.current = next.report;
         paint(canvas, current, next.report.overlay, mirror);
@@ -148,72 +150,49 @@ export function FloorCheck({ kind, onApply }: { kind: FormCheck; onApply: (reps:
   const reps = report?.reps ?? 0;
 
   return (
-    <section className="mt-3 rounded-2xl border border-line p-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-sm text-oxide">{t("train.floor.title")}</h3>
-        <span className="text-xs text-mist">{t("train.floor.model")}</span>
-      </div>
-      <p className="mt-1 text-sm text-mist">{t("train.floor.body")}</p>
-      <p className="mt-1 text-sm text-mist">{t("train.floor.laptop")}</p>
-      <div className="mt-3">
-        <canvas ref={canvasRef} className={live ? "max-h-[28rem] w-full rounded-2xl bg-ink" : "hidden"} />
+    <div className="flex h-full flex-col">
+      <div className="relative min-h-0 flex-1 overflow-hidden rounded-[28px] bg-[#1b2943]">
+        <canvas ref={canvasRef} className={live ? "h-full w-full object-contain" : "hidden"} />
         {/* Off-screen so the browser keeps decoding. The canvas is the only picture, and it is never saved. */}
         <video ref={videoRef} playsInline muted className="pointer-events-none fixed top-0 left-0 h-[360px] w-[640px] -translate-x-full opacity-0" />
+        {live ? (
+          <div className="pointer-events-none absolute top-4 left-5 flex items-end gap-3 text-white [text-shadow:0_2px_12px_rgb(0_0_0/0.6)]">
+            <span className="figure-number text-[8.5rem]">{reps}</span>
+            <span className="pb-2 text-lg leading-tight font-semibold">{t("train.floor.reps")}<br />{t("train.floor.clean")}: {report?.cleanReps ?? 0}</span>
+          </div>
+        ) : (
+          <div className="flex h-full flex-col justify-end gap-3 p-6 text-white">
+            <p className="text-lg">{t("train.floor.body")}</p>
+            <p className="text-night-muted">{t("train.floor.laptop")}</p>
+          </div>
+        )}
+        {live && report?.status === "ready" ? (
+          <ul className="absolute right-4 bottom-4 flex flex-wrap justify-end gap-2">
+            {report.cues.map((cue) => (
+              <li key={cue.id} className={`rounded-full px-3 py-1.5 text-sm font-bold ${cue.ok === false ? "bg-work text-on-work" : cue.ok ? "bg-rest text-white" : "bg-night text-night-muted"}`}>
+                {t(`train.floor.cueShort.${kind}.${cue.id}`)}
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </div>
-      {live ? (
-        <>
-          <div className="mt-3 flex flex-wrap items-end gap-6">
-            <Count label={t("train.floor.reps")} value={reps} />
-            <Count label={t("train.floor.clean")} value={report?.cleanReps ?? 0} />
-            <p className="max-w-sm text-sm" aria-live="polite">{message}</p>
+      <div className="pt-4">
+        {live ? <p className="display min-h-14 text-[1.625rem]" aria-live="polite">{message}</p> : null}
+        {error ? <p role="alert" className="mb-3 font-semibold text-soft">{t(`train.floor.${error}`)}</p> : null}
+        {live ? (
+          <div className="mt-2 grid grid-cols-[auto_1fr] gap-2">
+            <button type="button" onClick={() => stopRef.current()} className="min-h-15 rounded-[20px] border-2 border-white px-5 text-lg font-bold">{t("train.floor.stop")}</button>
+            <button type="button" disabled={reps === 0} onClick={() => onApply(reportRef.current?.reps ?? reps)} className={btn.work}>
+              {t("train.floor.apply", { count: reportRef.current?.reps ?? reps })}
+            </button>
           </div>
-          {report?.status === "ready" ? (
-            <ul className="mt-3 flex flex-wrap gap-2">
-              {report.cues.map((cue) => (
-                <li
-                  key={cue.id}
-                  className={`rounded-full px-3 py-1 text-xs ${cue.ok === false ? "bg-oxide text-paper" : cue.ok ? "bg-lime text-ink" : "border border-line text-mist"}`}
-                >
-                  {t(`train.floor.cueShort.${kind}.${cue.id}`)}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <p className="mt-2 text-xs text-mist">{t("train.floor.cleanNote")}</p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <button type="button" onClick={() => stopRef.current()} className="rounded-full border border-line px-4 py-2 text-sm">{t("train.floor.stop")}</button>
-            {reps > 0 ? (
-              <button
-                type="button"
-                onClick={() => onApply(reportRef.current?.reps ?? reps)}
-                className="rounded-full bg-lime px-4 py-2 text-sm font-medium text-ink"
-              >
-                {t("train.floor.apply", { count: reportRef.current?.reps ?? reps })}
-              </button>
-            ) : null}
-          </div>
-        </>
-      ) : (
-        <button
-          type="button"
-          onClick={() => void start()}
-          disabled={busy}
-          className="mt-3 rounded-full bg-lime px-4 py-2 text-sm font-medium text-ink disabled:opacity-60"
-        >
-          {busy ? t("train.floor.starting") : t("train.floor.start")}
-        </button>
-      )}
-      {error ? <p className="mt-2 text-sm text-oxide">{t(`train.floor.${error}`)}</p> : null}
-      <p className="mt-2 text-xs text-mist">{t("train.floor.limit")}</p>
-    </section>
-  );
-}
-
-function Count({ label, value }: { label: string; value: number }) {
-  return (
-    <div>
-      <div className="text-xs text-mist">{label}</div>
-      <div className="font-display text-4xl">{value}</div>
+        ) : (
+          <button type="button" onClick={() => void start()} disabled={busy} className={`${btn.work} w-full`}>
+            {busy ? t("train.floor.starting") : t("train.floor.start")}
+          </button>
+        )}
+        <p className="mt-3 text-sm text-night-muted">{t("train.floor.limit")}</p>
+      </div>
     </div>
   );
 }
@@ -246,8 +225,8 @@ function paint(canvas: HTMLCanvasElement, video: HTMLVideoElement, overlay: Over
   }
   ctx.drawImage(video, 0, 0, width, height);
   ctx.lineWidth = Math.max(3, width / 180);
-  ctx.strokeStyle = "#d6e56a";
-  ctx.fillStyle = "#e25b38";
+  ctx.strokeStyle = "#ffffff";
+  ctx.fillStyle = "#ff6a2e";
   ctx.lineCap = "round";
   for (const [a, b] of overlay.lines) {
     ctx.beginPath();

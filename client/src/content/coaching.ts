@@ -1,23 +1,5 @@
-import { exercises } from "@shared/exercises";
-import { dose, openerSlots } from "@shared/plan";
+import { dose } from "@shared/plan";
 import type { Exercise, Focus, Goal, Locale, Pattern } from "@shared/types";
-
-const NEXT: Record<Pattern, Pattern[]> = {
-  squat: ["hinge", "lunge", "calf"],
-  lunge: ["hinge", "glute", "calf"],
-  hinge: ["glute", "core", "calf"],
-  glute: ["core", "calf"],
-  horizontalPush: ["horizontalPull", "triceps", "sideDelt"],
-  verticalPush: ["sideDelt", "triceps", "rearDelt"],
-  horizontalPull: ["curl", "rearDelt", "core"],
-  verticalPull: ["horizontalPull", "curl"],
-  sideDelt: ["rearDelt", "triceps"],
-  rearDelt: ["curl", "core"],
-  curl: ["core"],
-  triceps: ["core"],
-  calf: ["core"],
-  core: [],
-};
 
 const DAYS: Record<Pattern, Focus[]> = {
   squat: ["full", "lower", "legs"],
@@ -38,37 +20,8 @@ const DAYS: Record<Pattern, Focus[]> = {
 
 const goals: Goal[] = ["muscle", "fat_loss", "strength", "general"];
 
-export function nextExercises(exercise: Exercise): Exercise[] {
-  const picked: Exercise[] = [];
-  for (const pattern of NEXT[exercise.pattern]) {
-    const match = exercises.find((item) => item.pattern === pattern && item.slug !== exercise.slug && item.caution.every((flag) => !exercise.caution.includes(flag)));
-    const fallback = exercises.find((item) => item.pattern === pattern && item.slug !== exercise.slug);
-    const choice = match ?? fallback;
-    if (choice && !picked.some((item) => item.slug === choice.slug)) picked.push(choice);
-    if (picked.length === 3) break;
-  }
-  return picked;
-}
-
 export function sessionDays(exercise: Exercise): Focus[] {
   return DAYS[exercise.pattern];
-}
-
-export function sampleSession(exercise: Exercise): { focus: Focus; steps: Exercise[] } {
-  const focus = sessionDays(exercise)[0];
-  const steps: Exercise[] = [];
-  for (const pattern of openerSlots(focus)) {
-    const chosen = pattern === exercise.pattern
-      ? exercise
-      : exercises.find((item) => item.pattern === pattern);
-    if (chosen && !steps.some((item) => item.slug === chosen.slug)) steps.push(chosen);
-  }
-  if (!steps.some((item) => item.slug === exercise.slug)) steps.push(exercise);
-  if (exercise.pattern === "core") {
-    const end = steps.findIndex((item) => item.slug === exercise.slug);
-    return { focus, steps: steps.slice(0, end + 1) };
-  }
-  return { focus, steps };
 }
 
 export function goalDoses(exercise: Exercise) {
@@ -149,7 +102,7 @@ export function bmiNotes(exercise: Exercise, locale: Locale): { band: "underweig
       },
       {
         band: "healthy",
-        body: "पूरा रेंज जो तुम नियंत्रित कर सको। नीचे दिए लक्ष्य वाले सेट और आराम काफी हैं। आखिरी रेप पहले जैसा दिखे, तभी रुकना सही है।",
+        body: "पूरा रेंज जो तुम नियंत्रित कर सको। आपके लक्ष्य वाले सेट और आराम काफी हैं। आखिरी रेप पहले जैसा दिखे, तभी रुकना सही है।",
       },
       {
         band: "overweight",
@@ -160,7 +113,7 @@ export function bmiNotes(exercise: Exercise, locale: Locale): { band: "underweig
       {
         band: "obesity",
         body: sensitive
-          ? "पहले आसान वैरिएशन लो, जो अगली सूची में बॉडीवेट या कम चेतावनी वाला हो। छोटी रेंज, कोई उछाल नहीं। जोड़ शिकायत करे तो सेट खत्म।"
+          ? "पहले आसान वैरिएशन लो, जो बदलने वाली सूची में बॉडीवेट या कम चेतावनी वाला हो। छोटी रेंज, कोई उछाल नहीं। जोड़ शिकायत करे तो सेट खत्म।"
           : "छोटी रेंज से शुरू करो और हर रेप को रोककर करो। उछाल नहीं। साँस रुकने लगे या जोड़ बोले तो वहीं बंद करो।",
       },
     ];
@@ -172,7 +125,7 @@ export function bmiNotes(exercise: Exercise, locale: Locale): { band: "underweig
     },
     {
       band: "healthy",
-      body: "Use the full range you can own. The goal doses below are enough. The set is done when the last rep still matches the first.",
+      body: "Use the full range you can own. The dose for your goal is enough. The set is done when the last rep still matches the first.",
     },
     {
       band: "overweight",
@@ -183,7 +136,7 @@ export function bmiNotes(exercise: Exercise, locale: Locale): { band: "underweig
     {
       band: "obesity",
       body: sensitive
-        ? "Start with an easier cousin from the next-exercise list, preferably bodyweight. Smaller range, no bounce. If a joint complains, the set is over."
+        ? "Start with an easier cousin from the swap list, preferably bodyweight. Smaller range, no bounce. If a joint complains, the set is over."
         : "Start with a smaller range and pause each rep. No bounce. Stop if breathing falls apart or a joint speaks up.",
     },
   ];

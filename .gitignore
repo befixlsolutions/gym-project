@@ -10,3 +10,6 @@ server/data/*.sqlite-*
 server/src/*.js
 shared/*.js
 .env*
+!.env.example
+# free exercise art, downloaded by scripts/fetch-media.mjs
+client/public/repdb

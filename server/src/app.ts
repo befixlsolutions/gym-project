@@ -3,15 +3,15 @@ import bcrypt from "bcryptjs";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
-import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { buildPlan } from "../../shared/plan.js";
 import { exerciseBySlug, exercises } from "../../shared/exercises.js";
 import type { Profile, QuizAnswers, TrainingPlan } from "../../shared/types.js";
-import { catalogExercise } from "./catalog.js";
+import { coachBrief } from "../../shared/coach.js";
+import { clearSession, limited, requireUser, setSession, type Authed } from "./auth.js";
+import { billing, hasCoach } from "./billing.js";
 import { getDb } from "./db.js";
 
-const secret = process.env.JWT_SECRET ?? "aaroh-dev-secret-change-me";
 const origin = process.env.CLIENT_ORIGIN ?? "http://localhost:5173";
 
 const quizSchema = z.object({
@@ -27,48 +27,6 @@ const quizSchema = z.object({
   weightKg: z.number().min(35).max(250),
   locale: z.enum(["en", "hi"]),
 });
-
-const hits = new Map<string, number[]>();
-
-function limited(key: string): boolean {
-  const now = Date.now();
-  const recent = (hits.get(key) ?? []).filter((stamp) => now - stamp < 10 * 60 * 1000);
-  if (recent.length >= 12) return true;
-  recent.push(now);
-  hits.set(key, recent);
-  return false;
-}
-
-function sign(userId: string): string {
-  return jwt.sign({ sub: userId }, secret, { expiresIn: "7d" });
-}
-
-function setSession(res: express.Response, userId: string) {
-  res.cookie("aaroh_token", sign(userId), {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 7 * 24 * 60 * 60 * 1000,
-  });
-}
-
-type Authed = express.Request & { userId: string };
-
-function requireUser(req: express.Request, res: express.Response, next: express.NextFunction) {
-  const token = req.cookies?.aaroh_token as string | undefined;
-  if (!token) {
-    res.status(401).json({ error: "unauthorized" });
-    return;
-  }
-  try {
-    const payload = jwt.verify(token, secret) as { sub: string };
-    (req as Authed).userId = payload.sub;
-    next();
-  } catch {
-    res.status(401).json({ error: "unauthorized" });
-  }
-}
 
 async function readProfile(userId: string): Promise<Profile | null> {
   const db = await getDb();
@@ -86,35 +44,20 @@ async function readPlan(userId: string): Promise<TrainingPlan | null> {
 const app = express();
 
 app.use(cors({ origin, credentials: true }));
-app.use(express.json({ limit: "200kb" }));
+app.use(express.json({
+  limit: "200kb",
+  /* Razorpay signs the exact bytes it sends, so keep them for the webhook. */
+  verify: (req, _res, bytes) => {
+    if (req.url?.startsWith("/api/billing/webhook")) (req as typeof req & { rawBody?: Buffer }).rawBody = bytes;
+  },
+}));
 app.use(cookieParser());
 
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true });
 });
 
-app.get("/api/catalog", async (_req, res, next) => {
-  try {
-    const { loadCatalog } = await import("./catalog.js");
-    const exs = await loadCatalog();
-    res.json({ source: "AscendAPI ExerciseDB", exercises: exs });
-  } catch (error) {
-    next(error);
-  }
-});
-
-app.get("/api/catalog/:id", async (req, res, next) => {
-  try {
-    const exercise = await catalogExercise(req.params.id);
-    if (!exercise) {
-      res.status(404).json({ error: "not_found" });
-      return;
-    }
-    res.json({ exercise, source: "AscendAPI ExerciseDB" });
-  } catch (error) {
-    next(error);
-  }
-});
+app.use("/api/billing", billing);
 
 app.post("/api/auth/register", async (req, res, next) => {
   try {
@@ -184,7 +127,7 @@ app.post("/api/auth/login", async (req, res, next) => {
 });
 
 app.post("/api/auth/logout", (_req, res) => {
-  res.clearCookie("aaroh_token", { path: "/" });
+  clearSession(res);
   res.json({ ok: true });
 });
 
@@ -199,8 +142,9 @@ app.get("/api/auth/me", requireUser, async (req, res, next) => {
       res.status(401).json({ error: "unauthorized" });
       return;
     }
-    const [profile, plan] = await Promise.all([readProfile(userId), readPlan(userId)]);
-    res.json({ user: { id: user._id, name: user.name, email: user.email }, profile, plan });
+    const [profile, plan, subRow] = await Promise.all([readProfile(userId), readPlan(userId), db.collection("subscriptions").findOne({ userId })]);
+    const subscription = subRow ? { plan: subRow.plan, active: subRow.active, startedAt: subRow.startedAt, nextPaymentOn: subRow.nextPaymentOn, ...(subRow.cancelledAt ? { cancelledAt: subRow.cancelledAt } : {}) } : null;
+    res.json({ user: { id: user._id, name: user.name, email: user.email }, profile, plan, subscription });
   } catch (error) {
     next(error);
   }
@@ -266,6 +210,22 @@ app.patch("/api/profile/locale", requireUser, async (req, res, next) => {
   }
 });
 
+app.get("/api/coach", requireUser, async (req, res, next) => {
+  try {
+    const userId = (req as Authed).userId;
+    const [profile, plan, access] = await Promise.all([readProfile(userId), readPlan(userId), hasCoach(userId)]);
+    if (!profile || !plan) {
+      res.status(404).json({ error: "no_plan" });
+      return;
+    }
+    const brief = coachBrief(plan, profile, req.query.locale === "hi" ? "hi" : "en");
+    /* The first day is free to read. The rest stays on the server until it is paid for. */
+    res.json(access ? { ...brief, locked: 0 } : { ...brief, days: brief.days.slice(0, 1), locked: brief.days.length - 1 });
+  } catch (error) {
+    next(error);
+  }
+});
+
 app.get("/api/exercises", (_req, res) => {
   res.json({ exercises });
 });
@@ -289,6 +249,7 @@ const logSchema = z.object({
       reps: z.number().int().min(0).max(100),
     })).min(1).max(8),
   })).min(1).max(12),
+  durationSec: z.number().int().min(0).max(6 * 60 * 60).optional(),
 });
 
 app.post("/api/workouts", requireUser, async (req, res, next) => {
@@ -308,6 +269,7 @@ app.post("/api/workouts", requireUser, async (req, res, next) => {
       dayLabel: parsed.data.dayLabel,
       entries: parsed.data.entries,
       createdAt,
+      ...(parsed.data.durationSec === undefined ? {} : { durationSec: parsed.data.durationSec }),
     });
     res.status(201).json({ id, createdAt });
   } catch (error) {
@@ -321,8 +283,8 @@ app.get("/api/workouts", requireUser, async (req, res, next) => {
     const rows = await db.collection("workoutLogs")
       .find({ userId: (req as Authed).userId })
       .sort({ performedOn: -1, createdAt: -1 })
-      .limit(40)
-      .toArray() as unknown as { _id: string; performedOn: string; dayLabel: string; entries: unknown[]; createdAt: string }[];
+      .limit(120)
+      .toArray() as unknown as { _id: string; performedOn: string; dayLabel: string; entries: unknown[]; createdAt: string; durationSec?: number }[];
     res.json({
       workouts: rows.map((row) => ({
         id: row._id,
@@ -330,6 +292,7 @@ app.get("/api/workouts", requireUser, async (req, res, next) => {
         dayLabel: row.dayLabel,
         entries: row.entries,
         createdAt: row.createdAt,
+        durationSec: row.durationSec,
       })),
     });
   } catch (error) {
@@ -378,15 +341,120 @@ app.get("/api/weights", requireUser, async (req, res, next) => {
     const db = await getDb();
     const rows = await db.collection("weightLogs")
       .find({ userId: (req as Authed).userId })
-      .sort({ loggedOn: 1, createdAt: 1 })
+      .sort({ loggedOn: -1, createdAt: -1 })
       .limit(60)
       .toArray() as unknown as { _id: string; weightKg: number; loggedOn: string }[];
+    /* Newest 60, handed back oldest first for the chart. */
     res.json({
-      weights: rows.map((row) => ({ id: row._id, weightKg: row.weightKg, loggedOn: row.loggedOn })),
+      weights: rows.reverse().map((row) => ({ id: row._id, weightKg: row.weightKg, loggedOn: row.loggedOn })),
     });
   } catch (error) {
     next(error);
   }
+});
+
+const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const foodDaySchema = z.object({
+  items: z.array(z.object({
+    key: z.string().min(1).max(60),
+    foodId: z.string().max(60).optional(),
+    name: z.string().trim().min(1).max(60),
+    qty: z.number().min(0.5).max(50),
+    proteinG: z.number().min(0).max(300),
+    kcal: z.number().min(0).max(5000),
+  })).max(60),
+});
+
+app.get("/api/food/:date", requireUser, async (req, res, next) => {
+  try {
+    const date = dateSchema.safeParse(req.params.date);
+    if (!date.success) {
+      res.status(400).json({ error: "invalid_body" });
+      return;
+    }
+    const db = await getDb();
+    const row = await db.collection("foodDays").findOne({ userId: (req as Authed).userId, eatenOn: date.data });
+    res.json({ items: row?.items ?? [] });
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.put("/api/food/:date", requireUser, async (req, res, next) => {
+  try {
+    const date = dateSchema.safeParse(req.params.date);
+    const parsed = foodDaySchema.safeParse(req.body);
+    if (!date.success || !parsed.success) {
+      res.status(400).json({ error: "invalid_body" });
+      return;
+    }
+    const db = await getDb();
+    await db.collection("foodDays").updateOne(
+      { userId: (req as Authed).userId, eatenOn: date.data },
+      { $set: { items: parsed.data.items, updatedAt: new Date().toISOString() } },
+      { upsert: true },
+    );
+    res.json({ items: parsed.data.items });
+  } catch (error) {
+    next(error);
+  }
+});
+
+function nextPaymentDate(from: Date): string {
+  const d = new Date(from);
+  d.setMonth(d.getMonth() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+app.get("/api/subscription", requireUser, async (req, res, next) => {
+  try {
+    const db = await getDb();
+    const row = await db.collection("subscriptions").findOne({ userId: (req as Authed).userId });
+    if (!row) { res.json({ subscription: null }); return; }
+    res.json({
+      subscription: {
+        plan: row.plan,
+        active: row.active,
+        startedAt: row.startedAt,
+        nextPaymentOn: row.nextPaymentOn,
+        ...(row.cancelledAt ? { cancelledAt: row.cancelledAt } : {}),
+      },
+    });
+  } catch (error) { next(error); }
+});
+
+app.post("/api/subscribe", requireUser, async (req, res, next) => {
+  try {
+    const parsed = z.object({ plan: z.literal("coach"), method: z.enum(["upi", "card"]) }).safeParse(req.body);
+    if (!parsed.success) { res.status(400).json({ error: "invalid_body" }); return; }
+    const userId = (req as Authed).userId;
+    const now = new Date();
+    const sub = {
+      plan: parsed.data.plan,
+      active: true,
+      startedAt: now.toISOString(),
+      nextPaymentOn: nextPaymentDate(now),
+    };
+    const db = await getDb();
+    await db.collection("subscriptions").updateOne(
+      { userId },
+      { $set: { userId, ...sub } },
+      { upsert: true },
+    );
+    res.status(201).json({ subscription: sub });
+  } catch (error) { next(error); }
+});
+
+app.delete("/api/subscription", requireUser, async (req, res, next) => {
+  try {
+    const userId = (req as Authed).userId;
+    const db = await getDb();
+    const row = await db.collection("subscriptions").findOne({ userId });
+    if (!row || !row.active) { res.status(404).json({ error: "not_found" }); return; }
+    const cancelledAt = new Date().toISOString();
+    await db.collection("subscriptions").updateOne({ userId }, { $set: { active: false, cancelledAt } });
+    res.json({ cancelledAt, paidUntil: row.nextPaymentOn });
+  } catch (error) { next(error); }
 });
 
 app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

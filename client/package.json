@@ -8,8 +8,9 @@
     "build": "tsc --noEmit && vite build"
   },
   "dependencies": {
+    "@fontsource-variable/anek-devanagari": "^6.0.0",
+    "@fontsource-variable/anek-latin": "^6.0.1",
     "@mediapipe/tasks-vision": "^0.10.21",
-    "framer-motion": "^15.0.3",
     "i18next": "^25.6.3",
     "react": "^19.2.1",
     "react-dom": "^19.2.1",

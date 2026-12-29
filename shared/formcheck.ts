@@ -29,6 +29,7 @@ export type CheckerState = {
   minBend: number;
   fault: CueId | null;
   missed: boolean;
+  lostMs: number;
 };
 
 export type FrameReport = {
@@ -41,11 +42,22 @@ export type FrameReport = {
   overlay: Overlay;
 };
 
-const FOLD = 145;
+/**
+ * A rep starts when the joint closes past fold, and counts when it opens past open again.
+ * Few people lock out a push-up or stand fully tall between lunges: on real clips the elbow and knee peak near 150 to 160 degrees.
+ */
+const TOP: Record<FormCheck, { fold: number; open: number }> = {
+  squat: { fold: 145, open: 155 },
+  lunge: { fold: 138, open: 145 },
+  pushup: { fold: 138, open: 145 },
+};
 const BOTTOM = 105;
 const RISE = 125;
-const OPEN = 155;
+/** A rep survives this many milliseconds of lost or unreadable frames. */
+const GAP_MS = 500;
+/** How much of the last reading survives one 50 ms step. Slower cameras keep less, so the angle does not lag behind the body. */
 const HOLD = 0.65;
+const STEP_MS = 50;
 const MIN_SPAN = 0.28;
 const FRONT_RATIO = 0.62;
 
@@ -70,6 +82,7 @@ export function emptyChecker(): CheckerState {
     minBend: 180,
     fault: null,
     missed: false,
+    lostMs: 0,
   };
 }
 
@@ -88,9 +101,17 @@ export function evaluate(
   kind: FormCheck,
   landmarks: Landmark[],
   prev: CheckerState,
-  options?: { smooth?: boolean },
+  options?: {
+    smooth?: boolean;
+    /** Time since the last frame, in milliseconds. */
+    elapsedMs?: number;
+    /** Picture width divided by height. Landmarks run 0 to 1 on both sides, so angles need the real shape. */
+    aspect?: number;
+  },
 ): { report: FrameReport; state: CheckerState } {
-  const smooth = options?.smooth !== false;
+  const elapsed = Math.min(1000, Math.max(1, options?.elapsedMs ?? STEP_MS));
+  const keep = options?.smooth === false ? 0 : HOLD ** (elapsed / STEP_MS);
+  const aspect = options?.aspect ?? 1;
   const overlay = overlayOf(landmarks);
   const idle: FrameReport = {
     status: "no_pose",
@@ -103,28 +124,29 @@ export function evaluate(
   };
 
   if (!hasPose(landmarks)) {
-    return { report: { ...idle, status: "no_pose" }, state: resetAttempt(prev) };
+    return { report: { ...idle, status: "no_pose" }, state: lose(prev, elapsed) };
   }
-  if (isFront(landmarks)) {
-    return { report: { ...idle, status: "turn_side" }, state: resetAttempt(prev) };
+  if (isFront(landmarks, aspect)) {
+    return { report: { ...idle, status: "turn_side" }, state: lose(prev, elapsed) };
   }
 
-  const picked = kind === "lunge" ? pickLunge(landmarks) : pickSide(kind, landmarks, prev.side);
+  const picked = kind === "lunge" ? pickLunge(landmarks, aspect) : pickSide(kind, landmarks, prev.side, aspect);
   if (!picked) {
-    return { report: { ...idle, status: "out_of_frame" }, state: resetAttempt(prev) };
+    return { report: { ...idle, status: "out_of_frame" }, state: lose(prev, elapsed) };
   }
   if (picked.span < MIN_SPAN) {
-    return { report: { ...idle, status: "too_far" }, state: { ...resetAttempt(prev), side: picked.side } };
+    return { report: { ...idle, status: "too_far" }, state: { ...lose(prev, elapsed), side: picked.side } };
   }
 
-  const bend = blend(prev.bend, picked.bend, smooth);
-  const trunk = picked.trunk == null ? null : blend(prev.trunk, picked.trunk, smooth);
-  const line = picked.line == null ? null : blend(prev.line, picked.line, smooth);
-  const knee = picked.knee == null ? null : blend(prev.knee, picked.knee, smooth);
+  const bend = blend(prev.bend, picked.bend, keep);
+  const trunk = picked.trunk == null ? null : blend(prev.trunk, picked.trunk, keep);
+  const line = picked.line == null ? null : blend(prev.line, picked.line, keep);
+  const knee = picked.knee == null ? null : blend(prev.knee, picked.knee, keep);
   const kneesDown = kind === "pushup" && knee != null && knee < 140;
   const { cues, fault } = liveCues(kind, bend, trunk, line, kneesDown);
   const stepped = step(
-    { ...prev, bend, trunk, line, knee, side: picked.side },
+    kind,
+    { ...prev, bend, trunk, line, knee, side: picked.side, lostMs: 0 },
     bend,
     fault,
   );
@@ -152,7 +174,8 @@ type Metrics = {
   span: number;
 };
 
-function step(state: CheckerState, bend: number, frameFault: CueId | null): CheckerState {
+function step(kind: FormCheck, state: CheckerState, bend: number, frameFault: CueId | null): CheckerState {
+  const { fold, open } = TOP[kind];
   let phase = state.phase;
   let reps = state.reps;
   let cleanReps = state.cleanReps;
@@ -163,34 +186,32 @@ function step(state: CheckerState, bend: number, frameFault: CueId | null): Chec
   if (phase === "open") {
     minBend = bend;
     fault = null;
-    if (bend < FOLD) {
+    if (bend < fold) {
       phase = "folding";
       missed = false;
-      if (frameFault) fault = frameFault;
     }
-  } else {
+  }
+  if (phase !== "open") {
     minBend = Math.min(minBend, bend);
     if (frameFault && !fault) fault = frameFault;
+    /* A slow camera can jump from the top to the bottom in one frame, so each frame may pass more than one phase. */
     if (phase === "folding") {
       if (bend <= BOTTOM) phase = "bottom";
-      else if (bend >= OPEN) {
+      else if (bend >= open) {
         phase = "open";
         missed = minBend > BOTTOM;
         fault = null;
         minBend = 180;
       }
-    } else if (phase === "bottom") {
-      if (bend >= RISE) phase = "opening";
-    } else if (phase === "opening") {
-      if (bend <= BOTTOM) phase = "bottom";
-      else if (bend >= OPEN) {
-        reps += 1;
-        if (!fault && minBend <= 110) cleanReps += 1;
-        phase = "open";
-        fault = null;
-        missed = false;
-        minBend = 180;
-      }
+    } else if (phase === "opening" && bend <= BOTTOM) phase = "bottom";
+    else if (phase === "bottom" && bend >= RISE) phase = "opening";
+    if (phase === "opening" && bend >= open) {
+      reps += 1;
+      if (!fault && minBend <= 110) cleanReps += 1;
+      phase = "open";
+      fault = null;
+      missed = false;
+      minBend = 180;
     }
   }
 
@@ -232,34 +253,33 @@ function liveCues(
   return { cues, fault };
 }
 
-function pickSide(kind: FormCheck, landmarks: Landmark[], prev: Side | null): Metrics | null {
+function pickSide(kind: FormCheck, landmarks: Landmark[], prev: Side | null, aspect: number): Metrics | null {
   const wanted = kind === "pushup"
     ? (side: Side) => [sideOf(side).shoulder, sideOf(side).elbow, sideOf(side).wrist, sideOf(side).hip, sideOf(side).ankle]
     : (side: Side) => [sideOf(side).shoulder, sideOf(side).hip, sideOf(side).knee, sideOf(side).ankle];
   const side = chooseSide(landmarks, wanted, prev);
   if (!side) return null;
   const joint = sideOf(side);
-  const shoulder = landmarks[joint.shoulder];
-  const hip = landmarks[joint.hip];
-  const ankle = landmarks[joint.ankle];
+  const real = (index: number) => widen(landmarks[index], aspect);
+  const shoulder = real(joint.shoulder);
+  const hip = real(joint.hip);
+  const ankle = real(joint.ankle);
   const points = wanted(side).map((index) => landmarks[index]);
   if (kind === "pushup") {
-    const elbow = landmarks[joint.elbow];
-    const wrist = landmarks[joint.wrist];
-    const knee = landmarks[joint.knee];
+    const elbow = real(joint.elbow);
+    const wrist = real(joint.wrist);
     return {
       side,
       bend: jointAngle(shoulder, elbow, wrist),
       trunk: null,
       line: lineOffset(shoulder, hip, ankle),
-      knee: usable(knee) ? jointAngle(hip, knee, ankle) : null,
+      knee: usable(landmarks[joint.knee]) ? jointAngle(hip, real(joint.knee), ankle) : null,
       span: spanOf(points),
     };
   }
-  const knee = landmarks[joint.knee];
   return {
     side,
-    bend: jointAngle(hip, knee, ankle),
+    bend: jointAngle(hip, real(joint.knee), ankle),
     trunk: leanFromVertical(hip, shoulder),
     line: null,
     knee: null,
@@ -267,7 +287,7 @@ function pickSide(kind: FormCheck, landmarks: Landmark[], prev: Side | null): Me
   };
 }
 
-function pickLunge(landmarks: Landmark[]): Metrics | null {
+function pickLunge(landmarks: Landmark[], aspect: number): Metrics | null {
   const shoulder = better(landmarks, 11, 12);
   const hip = better(landmarks, 23, 24);
   const leftKnee = landmarks[25];
@@ -277,12 +297,13 @@ function pickLunge(landmarks: Landmark[]): Metrics | null {
   if (!shoulder || !hip || !usable(leftKnee) || !usable(rightKnee) || !usable(leftAnkle) || !usable(rightAnkle)) return null;
   const leftHip = usable(landmarks[23]) ? landmarks[23] : hip;
   const rightHip = usable(landmarks[24]) ? landmarks[24] : hip;
-  const leftBend = jointAngle(leftHip, leftKnee, leftAnkle);
-  const rightBend = jointAngle(rightHip, rightKnee, rightAnkle);
+  const angle = (a: Landmark, b: Landmark, c: Landmark) => jointAngle(widen(a, aspect), widen(b, aspect), widen(c, aspect));
+  const leftBend = angle(leftHip, leftKnee, leftAnkle);
+  const rightBend = angle(rightHip, rightKnee, rightAnkle);
   return {
     side: null,
     bend: Math.min(leftBend, rightBend),
-    trunk: leanFromVertical(hip, shoulder),
+    trunk: leanFromVertical(widen(hip, aspect), widen(shoulder, aspect)),
     line: null,
     knee: null,
     span: spanOf([shoulder, hip, leftKnee, rightKnee, leftAnkle, rightAnkle]),
@@ -308,16 +329,17 @@ function chainScore(landmarks: Landmark[], indexes: number[]): number {
   return total / indexes.length;
 }
 
-function isFront(landmarks: Landmark[]): boolean {
+function isFront(landmarks: Landmark[], aspect: number): boolean {
   const leftShoulder = landmarks[11];
   const rightShoulder = landmarks[12];
   if (!usable(leftShoulder) || !usable(rightShoulder)) return false;
   const hip = better(landmarks, 23, 24);
   if (!hip) return false;
-  const shoulder = mid(leftShoulder, rightShoulder);
-  const torso = dist(shoulder, hip);
+  const left = widen(leftShoulder, aspect);
+  const right = widen(rightShoulder, aspect);
+  const torso = dist(mid(left, right), widen(hip, aspect));
   if (torso < 1e-3) return false;
-  return dist(leftShoulder, rightShoulder) / torso > FRONT_RATIO;
+  return dist(left, right) / torso > FRONT_RATIO;
 }
 
 function hasPose(landmarks: Landmark[]): boolean {
@@ -346,7 +368,10 @@ function overlayOf(landmarks: Landmark[]): Overlay {
   return { lines, dots };
 }
 
-function resetAttempt(state: CheckerState): CheckerState {
+/** A short blink keeps the rep in progress. A longer gap drops it, and keeps the reps already counted. */
+function lose(state: CheckerState, elapsed: number): CheckerState {
+  const lostMs = state.lostMs + elapsed;
+  if (lostMs <= GAP_MS) return { ...state, lostMs };
   return {
     ...state,
     phase: "open",
@@ -368,19 +393,22 @@ function leanFromVertical(hip: Landmark, shoulder: Landmark): number {
   return (Math.acos(cos) * 180) / Math.PI;
 }
 
-/** Signed fraction of body length. Positive means the hip is below the shoulder-ankle line (sag). */
+/** Signed fraction of body length. Positive means the hip is below the shoulder-ankle line (sag), whichever way the person faces. */
 function lineOffset(shoulder: Landmark, hip: Landmark, ankle: Landmark): number {
   const sx = ankle.x - shoulder.x;
   const sy = ankle.y - shoulder.y;
   const len = Math.hypot(sx, sy);
   if (len < 1e-6) return 0;
   const cross = sx * (hip.y - shoulder.y) - sy * (hip.x - shoulder.x);
-  return cross / (len * len);
+  return (Math.sign(sx) * cross) / (len * len);
 }
 
-function blend(prev: number | null, next: number, smooth: boolean): number {
-  if (!smooth || prev == null) return next;
-  return prev * HOLD + next * (1 - HOLD);
+function blend(prev: number | null, next: number, keep: number): number {
+  return prev == null ? next : prev * keep + next * (1 - keep);
+}
+
+function widen(point: Landmark, aspect: number): Landmark {
+  return { ...point, x: point.x * aspect };
 }
 
 function usable(point: Landmark | undefined): point is Landmark {
